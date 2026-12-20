@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII industrial operator workspace profile keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Operator display name."
+        },
+        "plantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Associated industrial plant or organization name."
+        },
+        "cluster": {
+          "type": "string",
+          "enum": [
+            "Pune-Chakan Auto Hub",
+            "Ankleshwar GIDC",
+            "Jamshedpur Steel Belt",
+            "Sriperumbudur Corridor",
+            "Ludhiana Textile Park"
+          ],
+          "description": "Selected Indian industrial cluster."
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Plant Manager",
+            "Sustainability Head",
+            "By-Product Buyer",
+            "Energy Auditor"
+          ],
+          "description": "Operational workspace role."
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["google"],
+          "description": "Identity provider used to authenticate."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "plantName",
+        "cluster",
+        "role",
+        "authProvider",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for the authenticated operator.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified Google account email."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-scoped non-PII workspace profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-only PII document storing the verified email address."
+    }
+  }
+}

@@ -1,0 +1,380 @@
+{
+  "users": [],
+  "challenges": [
+    {
+      "challengeId": "ch_475ab5e769ab8259fc51aa63",
+      "phoneHash": "7fffe2908cf3376dd31a522b8499f6afc41ca8c871aad62b98282287a4e7a4e5",
+      "phoneEncrypted": {
+        "iv": "eJP4+hMtZg5BwJui",
+        "tag": "yCdNeoGdGajhC47m/V2eDg==",
+        "ciphertext": "8HR6upKQpTBxvdTFPg==",
+        "alg": "aes-256-gcm"
+      },
+      "phoneMasked": "+91 •••••• 1230",
+      "nameEncrypted": {
+        "iv": "LUEGC51gF6weNpcI",
+        "tag": "QWBdtkhteEDBeuHuYuTJ5A==",
+        "ciphertext": "2DRq8gSXXWF7TA==",
+        "alg": "aes-256-gcm"
+      },
+      "plantNameEncrypted": {
+        "iv": "um2C1zEKvMY3aS3F",
+        "tag": "TDfKll8CaWXzASh0JHrKig==",
+        "ciphertext": "kYYwtMZQk+OjPjNiiKBEiPiUxg==",
+        "alg": "aes-256-gcm"
+      },
+      "cluster": "Pune-Chakan Auto Hub",
+      "role": "Plant Manager",
+      "otpSaltHex": "8b80dd4a2ce21ade6985e33050b385c1",
+      "otpHashHex": "70ae63987ab124f32f2aa9f363c86919caa42e6390cadda858250f208c893aac",
+      "expiresAt": 1797784137839,
+      "resendAvailableAt": 1797783867839,
+      "attempts": 0,
+      "consumed": false,
+      "createdAt": 1797783837839
+    },
+    {
+      "challengeId": "ch_3f27596f3c50bfa4891a09e2",
+      "phoneHash": "058b1e4b8377924313dd8e8515ba770e876664c3fb5960aa289947346d106b00",
+      "phoneEncrypted": {
+        "iv": "X44EQSeNBXmSWbtG",
+        "tag": "rGp15xGb/keo6tTM1KgZPg==",
+        "ciphertext": "K66QB8f7g8n/oM1qLA==",
+        "alg": "aes-256-gcm"
+      },
+      "phoneMasked": "+91 •••••• 3344",
+      "nameEncrypted": {
+        "iv": "V57PK0q9zoG/dgcy",
+        "tag": "tOocclu4XK53yBmUOLclTw==",
+        "ciphertext": "2p3yEFq6J1KCcpVT",
+        "alg": "aes-256-gcm"
+      },
+      "plantNameEncrypted": {
+        "iv": "l7PaIilgdyj8hf32",
+        "tag": "GyOBAUxLTnezCiehmo2LfQ==",
+        "ciphertext": "bkJDMiXMb2f2Zb1IcFlvcQ==",
+        "alg": "aes-256-gcm"
+      },
+      "cluster": "Pune-Chakan Auto Hub",
+      "role": "Plant Manager",
+      "otpSaltHex": "f848a06d816ba5a99febde12385d7947",
+      "otpHashHex": "fab296a11b94a21f7aed96f50eb2a7331908ddb202dede3a6efe838eafb2de91",
+      "expiresAt": 1797784444132,
+      "resendAvailableAt": 1797784174132,
+      "attempts": 1,
+      "consumed": false,
+      "createdAt": 1797784144132
+    },
+    {
+      "challengeId": "ch_a564f36bc1239497c8d4fc69",
+      "phoneHash": "754236b33ae43da1d40b227850ed42e06c5c7ac62ce7b8bfac6d9c2fd9167c8b",
+      "phoneEncrypted": {
+        "iv": "S1viBkew14ZQpI5l",
+        "tag": "T8TdSE881XfH+w0PXwagvw==",
+        "ciphertext": "3jhaBdzJHAa8YfcjLg==",
+        "alg": "aes-256-gcm"
+      },
+      "phoneMasked": "+91 •••••• 3210",
+      "nameEncrypted": {
+        "iv": "rmqMheyOcFu8bUuC",
+        "tag": "eBs4eBAA2oEgSnqfYOeLwA==",
+        "ciphertext": "u0GzhxbasY7S0AgmNuM=",
+        "alg": "aes-256-gcm"
+      },
+      "plantNameEncrypted": {
+        "iv": "qgFQGB3tbOWdbTbf",
+        "tag": "lEfJCXm9amRrkVCRsV9now==",
+        "ciphertext": "JvHr/e5UZEauvLaTyeGKwYhcUMUXug==",
+        "alg": "aes-256-gcm"
+      },
+      "cluster": "Pune-Chakan Auto Hub",
+      "role": "Plant Manager",
+      "otpSaltHex": "f0ab44c25f30537b52060c478917cda2",
+      "otpHashHex": "5692d53c0401a72f9fc393aaf0422015b97d1845f9bd01466692ddb69643f48b",
+      "expiresAt": 1797784607398,
+      "resendAvailableAt": 1797784337398,
+      "attempts": 0,
+      "consumed": false,
+      "createdAt": 1797784307398
+    }
+  ],
+  "listings": [
+    {
+      "id": "lst-chakan-whr-01",
+      "title": "Exhaust Flue Gas Heat Stream (285 °C)",
+      "producerPlant": "Bharat Forge Line 4 — Chakan",
+      "cluster": "Pune-Chakan Auto Hub",
+      "category": "Waste Heat",
+      "quantityDisplay": "4.2 MWth continuous",
+      "quantityNumeric": 4.2,
+      "unit": "MWth",
+      "temperatureC": 285,
+      "priceInrPerUnit": 1850,
+      "distanceKm": 1.4,
+      "annualCo2SavedTonnes": 6420,
+      "annualCostSavingLakhs": 148.5,
+      "paybackMonths": 19,
+      "recommendedTech": "Thermax Exhaust Gas WHRB + Vapour Absorption Chiller",
+      "status": "Available",
+      "imagePath": "/src/assets/images/cluster_waste_heat_turbine_1797783340247.jpg",
+      "createdAt": "2026-12-10T09:00:00Z"
+    },
+    {
+      "id": "lst-ankleshwar-zld-02",
+      "title": "RO + MEE Reclaimed Permeate Water",
+      "producerPlant": "Narmada Fine Chemicals — Unit II",
+      "cluster": "Ankleshwar GIDC",
+      "category": "Treated ZLD Water",
+      "quantityDisplay": "450 m³/day (TDS <120)",
+      "quantityNumeric": 450,
+      "unit": "m³/day",
+      "priceInrPerUnit": 38,
+      "distanceKm": 0.9,
+      "annualCo2SavedTonnes": 410,
+      "annualCostSavingLakhs": 44.2,
+      "paybackMonths": 14,
+      "recommendedTech": "Cross-Plant ZLD Membrane Exchange Manifold",
+      "status": "Available",
+      "imagePath": "/src/assets/images/cluster_water_zld_plant_1797783339565.jpg",
+      "createdAt": "2026-12-11T10:30:00Z"
+    },
+    {
+      "id": "lst-jamshedpur-slag-03",
+      "title": "Granulated Blast Furnace Slag (GBFS)",
+      "producerPlant": "Subarnarekha Alloys & Steel",
+      "cluster": "Jamshedpur Steel Belt",
+      "category": "Fly Ash & Slag",
+      "quantityDisplay": "1,800 tonnes/month",
+      "quantityNumeric": 1800,
+      "unit": "tonnes/mo",
+      "priceInrPerUnit": 640,
+      "distanceKm": 4.8,
+      "annualCo2SavedTonnes": 14250,
+      "annualCostSavingLakhs": 216,
+      "paybackMonths": 11,
+      "recommendedTech": "Clinker Substitution Rail Conveyor (PSC Cement)",
+      "status": "Matched",
+      "imagePath": "/src/assets/images/cluster_cement_circular_kiln_1797783340351.jpg",
+      "createdAt": "2026-12-12T14:15:00Z"
+    },
+    {
+      "id": "lst-ludhiana-bio-04",
+      "title": "High-GCV Rice Husk Briquette Surplus",
+      "producerPlant": "Satluj Agro & Grain Processors",
+      "cluster": "Ludhiana Textile Park",
+      "category": "Biomass Residue",
+      "quantityDisplay": "620 tonnes/month (3,650 kcal/kg)",
+      "quantityNumeric": 620,
+      "unit": "tonnes/mo",
+      "priceInrPerUnit": 4950,
+      "distanceKm": 6.2,
+      "annualCo2SavedTonnes": 8910,
+      "annualCostSavingLakhs": 112.4,
+      "paybackMonths": 16,
+      "recommendedTech": "Thermax Multi-Fuel AFBC Boiler Co-Firing Retrofit",
+      "status": "Available",
+      "imagePath": "/src/assets/images/cluster_solar_biomass_hub_1797783339284.jpg",
+      "createdAt": "2026-12-14T08:45:00Z"
+    },
+    {
+      "id": "lst-sriperu-steam-05",
+      "title": "Low-Pressure Back-Pressure Steam (3.5 bar)",
+      "producerPlant": "Coromandel Pharma Park — Block B",
+      "cluster": "Sriperumbudur Corridor",
+      "category": "Spent Steam",
+      "quantityDisplay": "6.8 TPH saturated steam",
+      "quantityNumeric": 6.8,
+      "unit": "TPH",
+      "temperatureC": 148,
+      "priceInrPerUnit": 1120,
+      "distanceKm": 0.7,
+      "annualCo2SavedTonnes": 3840,
+      "annualCostSavingLakhs": 86.7,
+      "paybackMonths": 15,
+      "recommendedTech": "Insulated Header Loop + Condensate Return Economiser",
+      "status": "In Transfer",
+      "imagePath": "/src/assets/images/cluster_waste_heat_turbine_1797783340247.jpg",
+      "createdAt": "2026-12-15T11:20:00Z"
+    },
+    {
+      "id": "lst-chakan-kiln-06",
+      "title": "Clinker Cooler Mid-Grade Exhaust Air",
+      "producerPlant": "Deccan Cement Grinding Station",
+      "cluster": "Pune-Chakan Auto Hub",
+      "category": "Waste Heat",
+      "quantityDisplay": "3.1 MWth (195 °C)",
+      "quantityNumeric": 3.1,
+      "unit": "MWth",
+      "temperatureC": 195,
+      "priceInrPerUnit": 1420,
+      "distanceKm": 2.3,
+      "annualCo2SavedTonnes": 4290,
+      "annualCostSavingLakhs": 93.1,
+      "paybackMonths": 22,
+      "recommendedTech": "Organic Rankine Cycle (ORC) Modular Power Skid",
+      "status": "Available",
+      "imagePath": "/src/assets/images/cluster_cement_circular_kiln_1797783340351.jpg",
+      "createdAt": "2026-12-16T16:00:00Z"
+    }
+  ],
+  "contracts": [
+    {
+      "id": "ctr-2026-01",
+      "listingId": "lst-jamshedpur-slag-03",
+      "listingTitle": "Granulated Blast Furnace Slag (GBFS)",
+      "sellerPlant": "Subarnarekha Alloys & Steel",
+      "buyerPlant": "Kalinga Blended Cements Ltd.",
+      "cluster": "Jamshedpur Steel Belt",
+      "category": "Fly Ash & Slag",
+      "annualCo2SavedTonnes": 14250,
+      "annualValueLakhs": 138.2,
+      "status": "Active Flow",
+      "initiatedBy": "R. Deshmukh",
+      "createdAt": "2026-12-13T12:00:00Z"
+    },
+    {
+      "id": "ctr-2026-02",
+      "listingId": "lst-sriperu-steam-05",
+      "listingTitle": "Low-Pressure Back-Pressure Steam (3.5 bar)",
+      "sellerPlant": "Coromandel Pharma Park — Block B",
+      "buyerPlant": "Kanchipuram Textile Dyeing Co-op",
+      "cluster": "Sriperumbudur Corridor",
+      "category": "Spent Steam",
+      "annualCo2SavedTonnes": 3840,
+      "annualValueLakhs": 64.5,
+      "status": "Verified",
+      "initiatedBy": "S. Iyer",
+      "createdAt": "2026-12-15T15:40:00Z"
+    }
+  ],
+  "schedule": [
+    {
+      "id": "sch-01",
+      "day": "Dec 21",
+      "timeRange": "08:00 – 10:30 IST",
+      "title": "Flue Gas Heat Exchanger Valve Cut-Over",
+      "category": "Thermal Flow",
+      "location": "Chakan Pipe Bridge Bay 4",
+      "cluster": "Pune-Chakan Auto Hub",
+      "notes": "Automated PT1000 RTD sensor sync with SCADA Modbus gateway before redirecting 285 °C exhaust."
+    },
+    {
+      "id": "sch-02",
+      "day": "Dec 21",
+      "timeRange": "13:00 – 15:00 IST",
+      "title": "ZLD Permeate Conductivity Sampling",
+      "category": "ZLD Transfer",
+      "location": "Ankleshwar Manifold Station B",
+      "cluster": "Ankleshwar GIDC",
+      "notes": "Batch release check for TDS < 120 ppm and zero-COD clearance prior to cooling-tower intake."
+    },
+    {
+      "id": "sch-03",
+      "day": "Dec 22",
+      "timeRange": "09:30 – 12:00 IST",
+      "title": "BEE PAT & CEA v22.0 Emission Verification",
+      "category": "CEA Audit",
+      "location": "Central Digital Audit Room",
+      "cluster": "Jamshedpur Steel Belt",
+      "notes": "Third-party verifier cross-checking ESCert Mtoe ledger against ultrasonic flowmeter totals."
+    },
+    {
+      "id": "sch-04",
+      "day": "Dec 22",
+      "timeRange": "15:30 – 17:30 IST",
+      "title": "Back-Pressure Steam Trap Inspection",
+      "category": "Maintenance",
+      "location": "Coromandel Header Loop 3",
+      "cluster": "Sriperumbudur Corridor",
+      "notes": "Acoustic thermal imaging sweep to eliminate 3.5 bar condensate losses."
+    },
+    {
+      "id": "sch-05",
+      "day": "Dec 23",
+      "timeRange": "10:00 – 12:30 IST",
+      "title": "Biomass Moisture Calibration & Co-Firing Run",
+      "category": "Thermal Flow",
+      "location": "Satluj Silo Conveyor 2",
+      "cluster": "Ludhiana Textile Park",
+      "notes": "Calibrating rice-husk briquette feed rate to sustain 30% thermal substitution ratio."
+    },
+    {
+      "id": "sch-06",
+      "day": "Dec 24",
+      "timeRange": "11:00 – 13:00 IST",
+      "title": "BRSR Core Principle 6 Quarterly Export",
+      "category": "CEA Audit",
+      "location": "Chakan Sustainability Desk",
+      "cluster": "Pune-Chakan Auto Hub",
+      "notes": "Auto-generating verified Scope 1/2 abatement report using signed AES-256-GCM plant logs."
+    }
+  ],
+  "carbonLedger": [
+    {
+      "id": "crd-2026-01",
+      "serialCode": "IN-CCTS-2026-JSR-001",
+      "contractId": "ctr-2026-01",
+      "sourcePlant": "Subarnarekha Alloys & Steel",
+      "buyerPlant": "Kalinga Blended Cements Ltd.",
+      "cluster": "Jamshedpur Steel Belt",
+      "category": "Fly Ash & Slag",
+      "tonnesCo2e": 14250,
+      "standard": "CCTS-India",
+      "status": "Verified",
+      "timestamp": "2026-12-13T12:15:00Z",
+      "estimatedValueInr": 17100000,
+      "prevHash": "GENESIS-SYMBIOGRID-2026",
+      "blockHash": "41f0d525e5801fec9b3f7a16c6625ecb5721332325011324d5aff552d3e5372d"
+    },
+    {
+      "id": "crd-2026-02",
+      "serialCode": "IN-PAT-2026-SRP-002",
+      "contractId": "ctr-2026-02",
+      "sourcePlant": "Coromandel Pharma Park — Block B",
+      "buyerPlant": "Kanchipuram Textile Dyeing Co-op",
+      "cluster": "Sriperumbudur Corridor",
+      "category": "Spent Steam",
+      "tonnesCo2e": 3840,
+      "standard": "BEE-PAT ESCert",
+      "status": "Verified",
+      "timestamp": "2026-12-15T16:00:00Z",
+      "estimatedValueInr": 4608000,
+      "prevHash": "41f0d525e5801fec9b3f7a16c6625ecb5721332325011324d5aff552d3e5372d",
+      "blockHash": "9868156170b5e9aa23e306f107c3b8e6fac7e488e1ba7be85191381f356388e8"
+    },
+    {
+      "id": "crd-2026-03",
+      "serialCode": "IN-BRSR-2026-CHK-003",
+      "sourcePlant": "Bharat Forge Line 4 — Chakan",
+      "buyerPlant": "Sahyadri Cold Chain VAM Hub",
+      "cluster": "Pune-Chakan Auto Hub",
+      "category": "Waste Heat",
+      "tonnesCo2e": 2140,
+      "standard": "BRSR-P6",
+      "status": "Issued",
+      "timestamp": "2026-12-17T09:30:00Z",
+      "estimatedValueInr": 2568000,
+      "prevHash": "9868156170b5e9aa23e306f107c3b8e6fac7e488e1ba7be85191381f356388e8",
+      "blockHash": "7b84e8b5b19790c480801fc4f5e1eff9e50065d5a351e3d86823c4127d9cb7e0"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "aud-init-01",
+      "eventType": "MODBUS_CHECK",
+      "actor": "OT Edge Guard",
+      "detail": "Verified read-only Modbus RTU isolation on 5 plant ESP32-S3 gateways (PLC write commands blocked).",
+      "severity": "ok",
+      "timestamp": "2026-12-20T06:00:00Z"
+    },
+    {
+      "id": "aud-init-02",
+      "eventType": "CONTRACT_SIGNED",
+      "actor": "S. Iyer",
+      "detail": "SHA-256 carbon credit IN-PAT-2026-SRP-002 chained for 3,840 tCO₂e/yr spent steam recovery.",
+      "severity": "ok",
+      "timestamp": "2026-12-15T16:00:00Z"
+    }
+  ],
+  "inquiries": []
+}

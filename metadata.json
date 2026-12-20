@@ -1,0 +1,6 @@
+{
+  "name": "SymbioGrid",
+  "description": "Industrial symbiosis, waste-heat recovery exchange, and carbon decarbonisation platform with live telemetry, SHA-256 carbon ledger, and encrypted WhatsApp and SMS OTP authentication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,214 @@
+@import "tailwindcss";
+
+@theme {
+  --font-poster: "Anton", Impact, ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-indigo-canvas: #1a104f;
+  --color-indigo-deep: #120b38;
+  --color-indigo-card: #27186a;
+  --color-indigo-soft: #352287;
+  --color-gold: #f8ca48;
+  --color-gold-hover: #ffd966;
+  --color-cream: #fde9b6;
+  --color-ivory: #fff8e7;
+  --color-crimson: #7b141a;
+  --color-crimson-deep: #5a0d12;
+  --color-crimson-bright: #9e1f27;
+  --color-lime-card: #d2f27d;
+  --color-peach-card: #f6b6a5;
+  --color-lilac-card: #cba7f5;
+  --color-gold-card: #fce17a;
+  --color-mint: #22c55e;
+  --color-sky: #38bdf8;
+}
+
+@layer base {
+  html {
+    background-color: #1a104f;
+    color: #fff8e7;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  button, a {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #f8ca48;
+    outline-offset: 2px;
+  }
+}
+
+.font-poster {
+  font-family: var(--font-poster);
+  letter-spacing: 0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom royal indigo scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #120b38;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3f2899;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #f8ca48;
+}
+
+/* Mood Indigo radial mandala + circuit watermark pattern */
+.mood-mandala-bg {
+  background-color: #1a104f;
+  background-image:
+    radial-gradient(ellipse 75% 48% at 50% 0%, rgba(248, 202, 72, 0.14), transparent 62%),
+    radial-gradient(ellipse 52% 42% at 92% 28%, rgba(203, 167, 245, 0.13), transparent 58%),
+    radial-gradient(ellipse 48% 36% at 8% 68%, rgba(210, 242, 125, 0.08), transparent 56%),
+    url("data:image/svg+xml,%3Csvg width='160' height='160' viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23f8ca48' stroke-opacity='0.055' stroke-width='1'%3E%3Ccircle cx='80' cy='80' r='64'/%3E%3Ccircle cx='80' cy='80' r='44' stroke-dasharray='6 6'/%3E%3Ccircle cx='80' cy='80' r='22'/%3E%3Cpath d='M80 4 L92 68 L156 80 L92 92 L80 156 L68 92 L4 80 L68 68 Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 220px 220px;
+}
+
+/* Crimson Mood Indigo portal sub-page background */
+.mood-crimson-bg {
+  background-color: #7b141a;
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% 0%, rgba(248, 202, 72, 0.18), transparent 62%),
+    url("data:image/svg+xml,%3Csvg width='180' height='180' viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23fde9b6' stroke-opacity='0.06' stroke-width='1'%3E%3Ccircle cx='90' cy='90' r='70'/%3E%3Ccircle cx='90' cy='90' r='48' stroke-dasharray='4 8'/%3E%3Cpath d='M90 12 L106 74 L168 90 L106 106 L90 168 L74 106 L12 90 L74 74 Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 100% 100%, 240px 240px;
+}
+
+/* Comic-framed shadow card (Mood Indigo tickets & ASK SYMBIO bot) */
+.mood-ticket-shadow {
+  box-shadow: 0 6px 0 rgba(18, 11, 56, 0.88), 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+
+.mood-comic-card {
+  box-shadow: 5px 5px 0 #120b38;
+}
+
+.mood-ticket-clip {
+  clip-path: polygon(
+    0% 12%, 4% 0%, 96% 0%, 100% 12%,
+    97% 50%, 100% 88%, 96% 100%, 4% 100%, 0% 88%, 3% 50%
+  );
+}
+
+/* Subtle scalloped arch framing overlay for intro portal */
+.mood-scallop-top {
+  background-image: radial-gradient(circle at 24px 0, transparent 16px, #1a104f 17px);
+  background-size: 48px 26px;
+}
+
+/* Custom sleek interactive glowing golden slider */
+.symbio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 7px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(248, 202, 72, 0.55), rgba(210, 242, 125, 0.55), rgba(56, 189, 248, 0.55));
+  outline: none;
+}
+
+.symbio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #f8ca48;
+  border: 3px solid #120b38;
+  box-shadow: 0 0 0 3px rgba(248, 202, 72, 0.35);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.symbio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 6px rgba(248, 202, 72, 0.35);
+}
+
+.symbio-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #f8ca48;
+  border: 3px solid #120b38;
+  box-shadow: 0 0 0 3px rgba(248, 202, 72, 0.35);
+  cursor: pointer;
+}
+
+@keyframes pourStream {
+  0% {
+    stroke-dashoffset: 44;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes slowSpinMandala {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-mandala {
+  animation: slowSpinMandala 38s linear infinite;
+}
+
+.animate-float-gentle {
+  animation: floatGentle 3.2s ease-in-out infinite;
+}
+
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #120b38 !important;
+  }
+  header, footer, nav, button {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
