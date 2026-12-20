@@ -14,7 +14,7 @@ import {
   signSessionToken,
   verifyOtpTimingSafe,
   verifySessionToken,
-} from './server/crypto';
+} from './server/crypto.ts';
 import {
   appendAuditLog,
   getDb,
@@ -23,25 +23,25 @@ import {
   saveDb,
   verifyLedgerChain,
   type StoredUserRecord,
-} from './server/db';
+} from './server/db.ts';
 import {
   CEA_GRID_FACTOR_V22,
   calculateDecarbonisationImpact,
   maskPhoneNumber,
   normalizePhoneNumber,
   type FuelType,
-} from './src/lib/emissions';
-import { generateTelemetryBatch } from './src/lib/symbiosisEngine';
+} from './src/lib/emissions.ts';
+import { generateTelemetryBatch } from './src/lib/symbiosisEngine.ts';
 import {
   COMPREHENSIVE_FAQS,
   INDUSTRIAL_HUBS,
   SOLUTIONS_MODULES,
   type GlobalSearchGroup,
   type GlobalSearchHit,
-} from './src/lib/knowledgeBase';
-import { COMPLIANCE_STANDARDS, HARDWARE_BOM } from './src/lib/twinData';
-import type { ClusterZone, OptimizerResult, SiteInquiry, StreamCategory, UserProfile, UserRole } from './src/lib/types';
-import { IMG_CEMENT, IMG_SOLAR_BIOMASS, IMG_TURBINE, IMG_ZLD } from './server/seedData';
+} from './src/lib/knowledgeBase.ts';
+import { COMPLIANCE_STANDARDS, HARDWARE_BOM } from './src/lib/twinData.ts';
+import type { ClusterZone, OptimizerResult, SiteInquiry, StreamCategory, UserProfile, UserRole } from './src/lib/types.ts';
+import { IMG_CEMENT, IMG_SOLAR_BIOMASS, IMG_TURBINE, IMG_ZLD } from './server/seedData.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const COOKIE_NAME = 'symbio_session';

@@ -10,9 +10,9 @@ import type {
   SiteInquiry,
   SymbiosisListing,
   UserRole,
-} from '../src/lib/types';
-import type { EncryptedPayload } from './crypto';
-import { INITIAL_CONTRACTS, INITIAL_LISTINGS, INITIAL_SCHEDULE } from './seedData';
+} from '../src/lib/types.ts';
+import type { EncryptedPayload } from './crypto.ts';
+import { INITIAL_CONTRACTS, INITIAL_LISTINGS, INITIAL_SCHEDULE } from './seedData.ts';
 
 export interface StoredUserRecord {
   id: string;

@@ -1,4 +1,4 @@
-import type { DecarbCalculation } from './emissions';
+import type { DecarbCalculation } from './emissions.ts';
 import type {
   CarbonCreditEntry,
   ClusterZone,
@@ -8,7 +8,7 @@ import type {
   StreamCategory,
   SymbiosisListing,
   TelemetryReading,
-} from './types';
+} from './types.ts';
 
 /**
  * Computes a deterministic 0–100 industrial symbiosis match score based on

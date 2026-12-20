@@ -1,4 +1,4 @@
-import type { TwinNodeSpec } from './types';
+import type { TwinNodeSpec } from './types.ts';
 
 export const IMG_ASSETS = {
   hero: '/src/assets/images/hero_industrial_symbiosis_1797783340138.jpg',

@@ -1,4 +1,4 @@
-import type { ExchangeContract, ScheduleEvent, SymbiosisListing, TwinNodeSpec } from '../src/lib/types';
+import type { ExchangeContract, ScheduleEvent, SymbiosisListing, TwinNodeSpec } from '../src/lib/types.ts';
 
 export const IMG_HERO = '/src/assets/images/hero_industrial_symbiosis_1797783340138.jpg';
 export const IMG_TURBINE = '/src/assets/images/cluster_waste_heat_turbine_1797783340247.jpg';
