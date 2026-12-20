@@ -114,7 +114,7 @@
       "annualCo2SavedTonnes": 6420,
       "annualCostSavingLakhs": 148.5,
       "paybackMonths": 19,
-      "recommendedTech": "Thermax Exhaust Gas WHRB + Vapour Absorption Chiller",
+      "recommendedTech": "Modular Exhaust Gas WHRB + Vapour Absorption Chiller",
       "status": "Available",
       "imagePath": "/src/assets/images/cluster_waste_heat_turbine_1797783340247.jpg",
       "createdAt": "2026-12-10T09:00:00Z"
@@ -171,7 +171,7 @@
       "annualCo2SavedTonnes": 8910,
       "annualCostSavingLakhs": 112.4,
       "paybackMonths": 16,
-      "recommendedTech": "Thermax Multi-Fuel AFBC Boiler Co-Firing Retrofit",
+      "recommendedTech": "Multi-Fuel AFBC Boiler Co-Firing Retrofit",
       "status": "Available",
       "imagePath": "/src/assets/images/cluster_solar_biomass_hub_1797783339284.jpg",
       "createdAt": "2026-12-14T08:45:00Z"

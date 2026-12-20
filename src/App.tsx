@@ -8,6 +8,7 @@ import {
   Globe,
   HelpCircle,
   Menu,
+  Search,
   ShieldCheck,
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -18,6 +19,7 @@ import { CoachmarkTips } from './components/CoachmarkTips';
 import { DigitalTwinScene } from './components/DigitalTwinScene';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExchangeView } from './components/ExchangeView';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import {
   auth,
   firebaseUserToProfile,
@@ -64,6 +66,7 @@ export default function App() {
   const [lang, setLang] = useState<LanguageCode>('en');
   const [exchangeCategory, setExchangeCategory] = useState<'All' | StreamCategory>('All');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [tipIndex, setTipIndex] = useState<number | null>(null);
@@ -157,6 +160,20 @@ export default function App() {
     return unsubscribe;
   }, []);
 
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (stage !== 'app') setStage('app');
+        setMenuOpen(false);
+        setAuthModalOpen(false);
+        setSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [stage]);
+
   const handleAuthSuccess = (profile: UserProfile, token?: string) => {
     if (token) {
       localStorage.setItem('symbio_token', token);
@@ -242,7 +259,7 @@ export default function App() {
         data-state={activeTab}
       >
         {/* Compact Top Bar */}
-        <header className="sticky top-0 z-40 h-16 border-b-2 border-[#F8CA48]/40 bg-[#120B38]/95 print:hidden">
+        <header className="sticky top-0 z-40 h-16 border-b-2 border-[#F8CA48]/45 bg-[#120B38] shadow-[0_6px_24px_rgba(9,5,31,0.75)] print:hidden">
           <div className="mx-auto h-full max-w-[1360px] px-4 md:px-7 flex items-center justify-between gap-4">
             {/* Left: Menu Hamburger + Wordmark */}
             <div className="flex items-center gap-3 shrink-0">
@@ -295,8 +312,25 @@ export default function App() {
               })}
             </nav>
 
-            {/* Right: Circular ? Tips Button + Torn Crimson REGISTER / User Button */}
+            {/* Right: Global Search (Ctrl+K) + ? Tips Button + Torn Crimson REGISTER / User Button */}
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setAuthModalOpen(false);
+                  setSearchOpen(true);
+                }}
+                aria-label="Open global search (Ctrl+K)"
+                title="Search platform (Ctrl+K)"
+                className="flex items-center gap-1.5 h-9 px-3 rounded-full bg-[#27186A] border-2 border-[#F8CA48]/70 text-[#F8CA48] hover:bg-[#F8CA48] hover:text-[#120B38] transition-colors shrink-0 text-xs font-extrabold"
+              >
+                <Search className="w-4 h-4" />
+                <span className="hidden sm:inline">SEARCH</span>
+                <kbd className="hidden xl:inline px-1.5 py-0.5 rounded bg-[#120B38]/80 text-[10px] font-mono text-[#FDE9B6] border border-[#F8CA48]/30">
+                  ⌘K
+                </kbd>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -330,7 +364,7 @@ export default function App() {
         </header>
 
         {/* Main Content Viewport */}
-        <main className="flex-1">
+        <main className="flex-1 pb-20">
           <AnimatePresence mode="wait">
             {activeTab === 'twin' ? (
               <motion.div
@@ -443,7 +477,7 @@ export default function App() {
 
                     {/* Pastel Comic KPI Strip */}
                     <section className="grid grid-cols-2 lg:grid-cols-4 gap-5 tabular-nums">
-                      <div className="rounded-2xl bg-[#D2F27D] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+                      <div className="symbio-flash-card rounded-2xl bg-[#D2F27D] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
                         <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
                           {t.kpiCo2}
                         </div>
@@ -452,7 +486,7 @@ export default function App() {
                         </div>
                         <div className="mt-1 text-xs font-bold opacity-80">CEA v22.0: 0.675 kg/kWh</div>
                       </div>
-                      <div className="rounded-2xl bg-[#F8CA48] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+                      <div className="symbio-flash-card rounded-2xl bg-[#F8CA48] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
                         <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
                           {t.kpiValue}
                         </div>
@@ -461,7 +495,7 @@ export default function App() {
                         </div>
                         <div className="mt-1 text-xs font-bold opacity-80">Active listings &amp; contracts</div>
                       </div>
-                      <div className="rounded-2xl bg-[#CBA7F5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+                      <div className="symbio-flash-card rounded-2xl bg-[#CBA7F5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
                         <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
                           {t.kpiListings}
                         </div>
@@ -470,7 +504,7 @@ export default function App() {
                           {summary.activeContracts} matched contracts
                         </div>
                       </div>
-                      <div className="rounded-2xl bg-[#F6B6A5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+                      <div className="symbio-flash-card rounded-2xl bg-[#F6B6A5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
                         <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
                           {t.kpiPotential}
                         </div>
@@ -506,7 +540,7 @@ export default function App() {
                           <article
                             key={item.id}
                             onClick={() => navigateTab('exchange')}
-                            className={`min-w-[285px] sm:min-w-[320px] snap-start rounded-3xl ${PASTEL_FRAMES[idx % PASTEL_FRAMES.length]} text-[#120B38] border-3 border-[#120B38] p-3 flex flex-col cursor-pointer mood-comic-card transition-transform hover:-translate-y-1`}
+                            className={`symbio-flash-card min-w-[285px] sm:min-w-[320px] snap-start rounded-3xl ${PASTEL_FRAMES[idx % PASTEL_FRAMES.length]} text-[#120B38] border-3 border-[#120B38] p-3 flex flex-col cursor-pointer mood-comic-card`}
                           >
                             <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border-2 border-[#120B38]">
                               <ResilientImage
@@ -544,7 +578,7 @@ export default function App() {
                           SOLUTIONS &amp; COMPLIANCE HUB
                         </h2>
                         <p className="text-sm text-[#FFF8E7]/90 leading-relaxed">
-                          Inspect our 6 core industrial modules — OT Security, Energy Security, Decarbonisation, Circular Resource Exchange, AI Retrofit Forecasting, and Smart Eco-Park Infrastructure — with operator FAQ and standards.
+                          Inspect our 7 core industrial modules — OT Security, Energy Security, Decarbonisation, Circular Resource Exchange, AI Retrofit Forecasting, Smart Eco-Park Infrastructure, and Operator Skill &amp; Guided Ops — across 7 regional hubs with 12 searchable operator FAQs.
                         </p>
                       </div>
                       <button
@@ -610,6 +644,7 @@ export default function App() {
                     initialCategory={exchangeCategory}
                     user={user}
                     onRefresh={loadData}
+                    onNotify={notify}
                   />
                 )}
 
@@ -696,9 +731,15 @@ export default function App() {
           />
         )}
 
+        <GlobalSearchModal
+          isOpen={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onNavigate={(tab) => navigateTab(tab)}
+        />
+
         <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
-        {activeTab !== 'twin' && tourStep === null && !menuOpen && !authModalOpen && <AskSymbioBot />}
+        {activeTab !== 'twin' && tourStep === null && !menuOpen && !authModalOpen && !searchOpen && <AskSymbioBot />}
       </div>
     </MotionConfig>
     </ErrorBoundary>

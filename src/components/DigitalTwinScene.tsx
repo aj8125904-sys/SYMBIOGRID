@@ -302,6 +302,9 @@ export function DigitalTwinScene({
     let agvAuto: THREE.Group | null = null;
     let pourStationStream: THREE.Mesh | null = null;
     let pourStationFill: THREE.Mesh | null = null;
+    let emberPoints: THREE.Points | null = null;
+    let emberBasePos: Float32Array | null = null;
+    const warmPoolLights: THREE.PointLight[] = [];
 
     if (modeRef.current === 'intro') {
       // Cobblestone lane deck
@@ -461,6 +464,97 @@ export function DigitalTwinScene({
         scene.add(rig.group);
         walkingRigs.push(rig);
       });
+
+      // Architectural raised cobblestone curbs + subtle warm lane edge strips
+      const curbMat = new THREE.MeshStandardMaterial({ color: 0x2a1b5f, roughness: 0.85, metalness: 0.15 });
+      const stripMat = new THREE.MeshBasicMaterial({ color: 0xf8ca48, transparent: true, opacity: 0.55 });
+      [-5.65, 5.65].forEach((cx) => {
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 72), curbMat);
+        curb.position.set(cx, 0.12, 34);
+        scene.add(curb);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 68), stripMat);
+        strip.position.set(cx > 0 ? cx - 0.22 : cx + 0.22, 0.24, 34);
+        scene.add(strip);
+      });
+
+      // Ornate streetlamps with volumetric additive golden light cones + warm pools
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e1345, metalness: 0.72, roughness: 0.35 });
+      const globeMat = new THREE.MeshBasicMaterial({ color: 0xffe49c });
+      const coneGeo = new THREE.ConeGeometry(2.6, 5.8, 16, 1, true);
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: 0xf8ca48,
+        transparent: true,
+        opacity: 0.075,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      });
+      [50, 40, 30, 20].forEach((lz, idx) => {
+        [-5.3, 5.3].forEach((lx) => {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.6, 8), poleMat);
+          pole.position.set(lx, 2.8, lz);
+          scene.add(pole);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 0.1), poleMat);
+          arm.position.set(lx > 0 ? lx - 0.4 : lx + 0.4, 5.5, lz);
+          scene.add(arm);
+          const gx = lx > 0 ? lx - 0.85 : lx + 0.85;
+          const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), globeMat);
+          globe.position.set(gx, 5.32, lz);
+          scene.add(globe);
+          const cone = new THREE.Mesh(coneGeo, coneMat);
+          cone.position.set(gx, 2.45, lz);
+          scene.add(cone);
+        });
+        if (idx % 2 === 0 || idx === 3) {
+          const pLight = new THREE.PointLight(0xffcb66, 16, 22, 1.8);
+          pLight.position.set(0, 5.1, lz);
+          scene.add(pLight);
+          warmPoolLights.push(pLight);
+        }
+      });
+
+      // Floating golden thermal embers / dust motes drifting upward through corridor
+      const emberCount = isSoftwareGl ? 90 : 220;
+      const emberPositions = new Float32Array(emberCount * 3);
+      emberBasePos = new Float32Array(emberCount * 3);
+      for (let i = 0; i < emberCount; i++) {
+        const ex = (Math.random() - 0.5) * 11.2;
+        const ey = 0.6 + Math.random() * 6.8;
+        const ez = 12 + Math.random() * 50;
+        emberPositions[i * 3] = ex;
+        emberPositions[i * 3 + 1] = ey;
+        emberPositions[i * 3 + 2] = ez;
+        emberBasePos[i * 3] = ex;
+        emberBasePos[i * 3 + 1] = ey;
+        emberBasePos[i * 3 + 2] = ez;
+      }
+      const emberGeo = new THREE.BufferGeometry();
+      emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
+      const emberCanvas = document.createElement('canvas');
+      emberCanvas.width = 64;
+      emberCanvas.height = 64;
+      const emberCtx = emberCanvas.getContext('2d');
+      if (emberCtx) {
+        const grad = emberCtx.createRadialGradient(32, 32, 1, 32, 32, 30);
+        grad.addColorStop(0, 'rgba(255, 245, 200, 1)');
+        grad.addColorStop(0.28, 'rgba(255, 210, 96, 0.85)');
+        grad.addColorStop(0.65, 'rgba(255, 160, 48, 0.25)');
+        grad.addColorStop(1, 'rgba(255, 140, 20, 0)');
+        emberCtx.fillStyle = grad;
+        emberCtx.fillRect(0, 0, 64, 64);
+      }
+      const emberTex = new THREE.CanvasTexture(emberCanvas);
+      const emberMat = new THREE.PointsMaterial({
+        map: emberTex,
+        color: 0xffe49e,
+        size: 0.42,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      emberPoints = new THREE.Points(emberGeo, emberMat);
+      scene.add(emberPoints);
     } else {
       // Standard twin mode gateway arch
       const arch = buildGatewayArch();
@@ -829,14 +923,32 @@ export function DigitalTwinScene({
           pourStationFill.scale.y = fillLvl;
         }
 
-        // Gentle cinematic auto-walk pacing (~14 seconds down full street to portal)
-        if (autoWalkRef.current && walkProgressRef.current < 0.96) {
-          const next = Math.min(0.96, walkProgressRef.current + dt * 0.068);
+        // Gentle floating ember drift + warm lamp flicker
+        if (emberPoints && emberBasePos) {
+          const posAttr = emberPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+          const arr = posAttr.array as Float32Array;
+          const count = arr.length / 3;
+          for (let i = 0; i < count; i++) {
+            const idx3 = i * 3;
+            const driftY = (elapsed * (0.45 + (i % 5) * 0.12) + i * 0.37) % 6.8;
+            arr[idx3] = emberBasePos[idx3] + Math.sin(elapsed * 0.9 + i) * 0.25;
+            arr[idx3 + 1] = 0.5 + driftY;
+            arr[idx3 + 2] = emberBasePos[idx3 + 2];
+          }
+          posAttr.needsUpdate = true;
+        }
+        for (let i = 0; i < warmPoolLights.length; i++) {
+          warmPoolLights[i].intensity = 15 + Math.sin(elapsed * 3.1 + i * 1.7) * 1.8;
+        }
+
+        // Always-on automatic cinematic walk-in (~10.5 seconds down corridor into golden portal)
+        if (walkProgressRef.current < 1) {
+          const next = Math.min(1, walkProgressRef.current + dt * 0.095);
           walkProgressRef.current = next;
-          if (nowMs - lastUiWalkEmit > 110) {
+          if (nowMs - lastUiWalkEmit > 60 || next >= 0.96) {
             lastUiWalkEmit = nowMs;
             setWalkProgress(next);
-            if (next >= 0.92) {
+            if (next >= 0.96) {
               setPortalRevealed(true);
             }
           }
@@ -893,13 +1005,19 @@ export function DigitalTwinScene({
       if (modeRef.current === 'intro') {
         controls.enabled = false;
         const p = walkProgressRef.current;
-        const z = THREE.MathUtils.lerp(66, 9.5, p);
-        const y = THREE.MathUtils.lerp(3.8, 3.2, p) + Math.sin(elapsed * 1.1) * 0.12;
-        const x = Math.sin(p * Math.PI * 2.2) * 0.85 * (1 - p * 0.45);
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, x, 5, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, y, 5, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, z, 5, dt);
-        camera.lookAt(x * 0.35, THREE.MathUtils.lerp(3.3, 2.35, p), z - 16);
+        // Smoothstep cinematic camera easing down the grand street corridor
+        const e = p * p * (3 - 2 * p);
+        const z = THREE.MathUtils.lerp(66.5, 11.2, e);
+        const walkCadence = Math.sin(elapsed * 5.2) * 0.045 + Math.sin(elapsed * 1.3) * 0.07;
+        const y = THREE.MathUtils.lerp(4.0, 2.95, e) + walkCadence;
+        const x = Math.sin(e * Math.PI * 2.0) * 0.72 * (1 - e * 0.5);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, x, 5.5, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, y, 5.5, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, z, 5.5, dt);
+        // Subtle gaze pan toward the glowing molten-heat station near the end of the corridor
+        const lookX = x * 0.3 + (e > 0.65 ? THREE.MathUtils.lerp(0, 1.35, (e - 0.65) / 0.35) : 0);
+        const lookY = THREE.MathUtils.lerp(3.55, 2.25, e) + (e < 0.28 ? Math.sin(e / 0.28 * Math.PI) * 0.5 : 0);
+        camera.lookAt(lookX, lookY, z - 16);
       } else {
         controls.enabled = true;
         if (autoTourRef.current) {
@@ -1077,77 +1195,46 @@ export function DigitalTwinScene({
       )}
 
       {/* ================================================================= */}
-      {/* INTRO WALK-IN OVERLAY (MOOD INDIGO STREET + GOLDEN PORTAL REVEAL) */}
+      {/* INTRO WALK-IN OVERLAY (PURE AUTOMATIC CINEMATIC REPLAY)           */}
       {/* ================================================================= */}
       {mode === 'intro' && !portalRevealed && (
         <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-4 sm:p-7">
-          {/* Top Scalloped Arch Banner Header */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="pointer-events-auto rounded-xl bg-[#120B38]/88 border-2 border-[#F8CA48] px-4 py-2.5 mood-comic-card">
+          {/* Luminous golden iris transition flash as camera reaches portal */}
+          <div
+            className="pointer-events-none fixed inset-0 bg-gradient-to-t from-[#F8CA48]/95 via-[#FDE9B6]/65 to-transparent transition-opacity duration-200"
+            style={{ opacity: walkProgress > 0.8 ? Math.min(1, (walkProgress - 0.8) / 0.16) : 0 }}
+          />
+
+          {/* Top minimalist badge + quiet Skip pill */}
+          <div className="relative z-10 flex items-start justify-between gap-4">
+            <div className="rounded-xl bg-[#120B38]/82 border-2 border-[#F8CA48]/90 px-4 py-2 mood-comic-card">
               <div className="font-poster text-xl sm:text-2xl text-[#F8CA48] leading-none">
                 SYMBIOGRID
               </div>
               <div className="text-[11px] font-semibold text-[#FDE9B6] mt-0.5">
-                SymbioGrid · {currentZoneLabel}
+                {currentZoneLabel}
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => setPortalRevealed(true)}
-              className="pointer-events-auto px-5 py-2 text-xs sm:text-sm font-extrabold rounded-full bg-[#F8CA48] text-[#120B38] hover:bg-[#FFD966] mood-ticket-shadow whitespace-nowrap shrink-0"
+              className="pointer-events-auto px-4 py-1.5 text-xs font-extrabold rounded-full bg-[#120B38]/80 border border-[#F8CA48]/70 text-[#FDE9B6] hover:bg-[#F8CA48] hover:text-[#120B38] transition-colors whitespace-nowrap shrink-0"
             >
               Skip →
             </button>
           </div>
 
-          {/* Center-bottom Mood Indigo Walk-In Hint + Auto-Walk Control */}
-          <div className="flex flex-col items-center gap-3 pb-1">
-            <div className="text-center">
-              <div className="font-poster text-lg sm:text-2xl tracking-wider text-[#FFF8E7] drop-shadow-[0_3px_0_#120B38]">
-                {walkProgress < 0.12 ? 'SWIPE UP TO WALK IN ↓' : `${currentZoneLabel.toUpperCase()} · ${Math.round(walkProgress * 100)}%`}
-              </div>
+          {/* Pure cinematic zone caption only — zero pause/resume/scrubber */}
+          <div className="relative z-10 flex flex-col items-center gap-2 pb-2">
+            <div className="font-poster text-base sm:text-xl tracking-[0.14em] text-[#FFF8E7] drop-shadow-[0_3px_0_#120B38] opacity-90">
+              {currentZoneLabel.toUpperCase()}
             </div>
-
-            <div className="pointer-events-auto w-full max-w-lg rounded-full bg-[#120B38]/92 border-2 border-[#F8CA48]/80 px-4 py-2.5 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !autoWalk;
-                  autoWalkRef.current = next;
-                  setAutoWalk(next);
-                }}
-                aria-label={autoWalk ? 'Pause walk-in' : 'Auto walk-in'}
-                className="w-8 h-8 rounded-full bg-[#F8CA48] text-[#120B38] flex items-center justify-center shrink-0 hover:bg-[#FFD966]"
-              >
-                {autoWalk ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-              </button>
-
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={walkProgress}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  autoWalkRef.current = false;
-                  setAutoWalk(false);
-                  walkProgressRef.current = v;
-                  setWalkProgress(v);
-                  if (v >= 0.92) setPortalRevealed(true);
-                }}
-                aria-label="Walk-in street progress"
-                className="symbio-slider flex-1"
+            <div className="w-44 h-[3px] rounded-full bg-[#FFF8E7]/20 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#F8CA48] via-[#FFE17D] to-[#D2F27D] transition-all duration-100"
+                style={{ width: `${Math.round(walkProgress * 100)}%` }}
               />
-
-              <button
-                type="button"
-                onClick={() => setPortalRevealed(true)}
-                className="px-3 py-1.5 text-xs font-bold rounded-full bg-[#7B141A] border border-[#F8CA48] text-[#FFF8E7] whitespace-nowrap shrink-0 hover:bg-[#9E1F27]"
-              >
-                Enter Portal
-              </button>
             </div>
           </div>
         </div>

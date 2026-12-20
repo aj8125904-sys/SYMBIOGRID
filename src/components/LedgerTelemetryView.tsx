@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Flame,
   Lock,
   RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { buildLedgerCsv, mapTempToHeatmapHex } from '../lib/symbiosisEngine';
 import type { CarbonCreditEntry, SensorAlert, TelemetryReading } from '../lib/types';
@@ -15,6 +18,27 @@ import type { CarbonCreditEntry, SensorAlert, TelemetryReading } from '../lib/ty
 interface LedgerTelemetryViewProps {
   onTelemetryUpdate?: (readings: TelemetryReading[]) => void;
   onRefreshSummary?: () => Promise<void>;
+}
+
+function MiniSparkline({ values, color }: { values: number[]; color: string }) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(1, max - min);
+  const w = 120;
+  const h = 30;
+  const pts = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * w;
+      const y = h - 4 - ((v - min) / span) * (h - 8);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible">
+      <polyline fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
+    </svg>
+  );
 }
 
 export function LedgerTelemetryView({
@@ -27,8 +51,12 @@ export function LedgerTelemetryView({
   const [retiredTonnes, setRetiredTonnes] = useState(0);
   const [retiringId, setRetiringId] = useState<string | null>(null);
   const [ledgerMessage, setLedgerMessage] = useState<string | null>(null);
+  const [selectedCredit, setSelectedCredit] = useState<CarbonCreditEntry | null>(null);
+  const [copiedHash, setCopiedHash] = useState<string | null>(null);
 
   const [readings, setReadings] = useState<TelemetryReading[]>([]);
+  const [historyByNode, setHistoryByNode] = useState<Record<string, number[]>>({});
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<SensorAlert[]>([]);
   const [tick, setTick] = useState(1);
   const [streaming, setStreaming] = useState(true);
@@ -59,6 +87,13 @@ export function LedgerTelemetryView({
         const data = await resp.json();
         const r = (data.readings || []) as TelemetryReading[];
         setReadings(r);
+        setHistoryByNode((prev) => {
+          const next = { ...prev };
+          for (const item of r) {
+            next[item.nodeId] = [...(next[item.nodeId] || []), item.temperatureC].slice(-14);
+          }
+          return next;
+        });
         setAlerts((data.alerts || []) as SensorAlert[]);
         if (onTelemetryUpdate) onTelemetryUpdate(r);
       } catch {
@@ -84,6 +119,16 @@ export function LedgerTelemetryView({
     }, 2800);
     return () => window.clearInterval(id);
   }, [streaming, spikeNode, loadTelemetry]);
+
+  const handleCopyHash = async (hash: string) => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setCopiedHash(hash);
+      window.setTimeout(() => setCopiedHash(null), 1500);
+    } catch {
+      // Clipboard blocked
+    }
+  };
 
   const handleRetire = async (creditId: string, serialCode: string) => {
     setRetiringId(creditId);
@@ -130,12 +175,14 @@ export function LedgerTelemetryView({
     URL.revokeObjectURL(url);
   };
 
-  const handleInjectAnomaly = () => {
-    const nextSpike = spikeNode === 'node-forge' ? null : 'node-forge';
+  const handleToggleSpike = (nodeId: string) => {
+    const nextSpike = spikeNode === nodeId ? null : nodeId;
     setSpikeNode(nextSpike);
     void loadTelemetry(tick + 1, nextSpike);
     setTick((t) => t + 1);
   };
+
+  const inspectedNode = readings.find((r) => r.nodeId === selectedNodeId) || null;
 
   return (
     <section className="space-y-12">
@@ -143,20 +190,20 @@ export function LedgerTelemetryView({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b-2 border-[#F8CA48]/30">
         <div>
           <div className="text-xs font-extrabold tracking-widest text-[#CBA7F5] mb-1">
-            THEME 1 OT SECURITY &amp; BRSR AUDIT
+            OT SECURITY · LEDGER &amp; TELEMETRY
           </div>
           <h2 className="font-poster text-4xl sm:text-5xl text-[#F8CA48] leading-none">
             CARBON LEDGER &amp; ESP32 TELEMETRY
           </h2>
           <p className="mt-2 text-sm text-[#FDE9B6] max-w-3xl">
-            SHA-256 hash-chained CCTS / BEE-PAT carbon certificates paired with read-only Modbus RTU industrial edge telemetry and live anomaly detection.
+            Click any carbon credit block to inspect its full SHA-256 chain link, or click any ESP32-S3 plant node for live sparklines and Modbus register diagnostics.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleVerifyChain}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-[#D2F27D] text-[#120B38] hover:bg-[#E1FA9C] mood-ticket-shadow whitespace-nowrap"
+            className="symbio-flash-card flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-full bg-[#D2F27D] text-[#120B38] hover:bg-[#E1FA9C] mood-ticket-shadow whitespace-nowrap"
           >
             <ShieldCheck className="w-4 h-4" />
             {verifyFlash ? 'Chain Validated!' : 'Verify SHA-256 Chain'}
@@ -174,22 +221,22 @@ export function LedgerTelemetryView({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 tabular-nums">
-        <div className="rounded-2xl bg-[#D2F27D] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+        <div className="symbio-flash-card rounded-2xl bg-[#D2F27D] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
           <div className="text-xs font-extrabold uppercase tracking-wider opacity-80">Total Minted Credits</div>
           <div className="mt-1 font-poster text-3xl">{totalTonnes.toLocaleString('en-IN')} t</div>
           <div className="mt-1 text-xs font-bold opacity-80">CCTS / PAT / BRSR-P6</div>
         </div>
-        <div className="rounded-2xl bg-[#F8CA48] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+        <div className="symbio-flash-card rounded-2xl bg-[#F8CA48] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
           <div className="text-xs font-extrabold uppercase tracking-wider opacity-80">Retired Offsets</div>
           <div className="mt-1 font-poster text-3xl">{retiredTonnes.toLocaleString('en-IN')} t</div>
           <div className="mt-1 text-xs font-bold opacity-80">Permanently claimed</div>
         </div>
-        <div className="rounded-2xl bg-[#CBA7F5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+        <div className="symbio-flash-card rounded-2xl bg-[#CBA7F5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
           <div className="text-xs font-extrabold uppercase tracking-wider opacity-80">Ledger Integrity</div>
           <div className="mt-1 font-poster text-3xl">{integrityOk ? 'VERIFIED' : 'BROKEN'}</div>
           <div className="mt-1 text-xs font-bold opacity-80">{entries.length} chained blocks</div>
         </div>
-        <div className="rounded-2xl bg-[#F6B6A5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
+        <div className="symbio-flash-card rounded-2xl bg-[#F6B6A5] text-[#120B38] border-3 border-[#120B38] p-5 mood-comic-card">
           <div className="text-xs font-extrabold uppercase tracking-wider opacity-80">Est. Portfolio Value</div>
           <div className="mt-1 font-poster text-3xl">₹{((totalTonnes * 1200) / 100000).toFixed(1)} L</div>
           <div className="mt-1 text-xs font-bold opacity-80">@ ₹1,200/tCO₂e (2026)</div>
@@ -197,20 +244,20 @@ export function LedgerTelemetryView({
       </div>
 
       {ledgerMessage && (
-        <div className="rounded-xl bg-[#D2F27D]/18 border-2 border-[#D2F27D] px-4 py-3 text-sm font-bold text-[#FFF8E7] flex items-center gap-2">
+        <div className="symbio-reveal rounded-xl bg-[#D2F27D]/18 border-2 border-[#D2F27D] px-4 py-3 text-sm font-bold text-[#FFF8E7] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-[#D2F27D] shrink-0" />
           {ledgerMessage}
         </div>
       )}
 
-      {/* Hash-Chained Carbon Offset Ledger Table */}
+      {/* 01 · Interactive Hash-Chained Carbon Offset Ledger */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-poster text-2xl tracking-wide text-[#F8CA48] flex items-center gap-2">
             <Lock className="w-5 h-5 text-[#F8CA48]" />
             01. IMMUTABLE CARBON CREDIT REGISTRY
           </h3>
-          <span className="text-xs font-mono font-bold text-[#CBA7F5]">SHA-256 linked blocks</span>
+          <span className="text-xs font-mono font-bold text-[#CBA7F5]">Click any row to inspect SHA-256 block ↓</span>
         </div>
 
         <div className="overflow-x-auto rounded-2xl border-2 border-[#F8CA48]/45 bg-[#120B38] mood-comic-card">
@@ -226,44 +273,114 @@ export function LedgerTelemetryView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F8CA48]/15 text-[#FDE9B6]">
-              {entries.map((entry) => (
-                <tr key={entry.id} className="hover:bg-[#27186A]/45 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-[#FFF8E7] whitespace-nowrap">
-                    {entry.serialCode}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="font-bold text-[#FFF8E7]">{entry.sourcePlant}</div>
-                    <div className="text-[11px] text-[#FDE9B6]/75">→ {entry.buyerPlant}</div>
-                  </td>
-                  <td className="py-3 px-4 whitespace-nowrap font-bold text-[#CBA7F5]">{entry.standard}</td>
-                  <td className="py-3 px-4 text-right font-mono font-bold text-[#D2F27D] tabular-nums whitespace-nowrap">
-                    {entry.tonnesCo2e.toLocaleString('en-IN')} t
-                  </td>
-                  <td className="py-3 px-4 font-mono text-[11px] text-[#FDE9B6]/75 whitespace-nowrap">
-                    {entry.blockHash.slice(0, 12)}…{entry.blockHash.slice(-6)}
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
-                    {entry.status === 'Retired' ? (
-                      <span className="text-[#F8CA48] font-extrabold uppercase">Retired</span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={retiringId === entry.id}
-                        onClick={() => handleRetire(entry.id, entry.serialCode)}
-                        className="px-3 py-1.5 text-[11px] font-extrabold rounded-full bg-[#7B141A] border border-[#F8CA48] text-[#F8CA48] hover:bg-[#F8CA48] hover:text-[#120B38] transition-colors disabled:opacity-50"
-                      >
-                        {retiringId === entry.id ? 'Retiring...' : 'Retire Credit'}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {entries.map((entry) => {
+                const isSelected = selectedCredit?.id === entry.id;
+                return (
+                  <tr
+                    key={entry.id}
+                    onClick={() => setSelectedCredit(isSelected ? null : entry)}
+                    className={`symbio-flash-row cursor-pointer ${
+                      isSelected ? 'bg-[#F8CA48]/15 shadow-[inset_4px_0_0_#F8CA48]' : ''
+                    }`}
+                  >
+                    <td className="py-3 px-4 font-mono font-bold text-[#FFF8E7] whitespace-nowrap">
+                      {entry.serialCode}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-[#FFF8E7]">{entry.sourcePlant}</div>
+                      <div className="text-[11px] text-[#FDE9B6]/75">→ {entry.buyerPlant}</div>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap font-bold text-[#CBA7F5]">{entry.standard}</td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-[#D2F27D] tabular-nums whitespace-nowrap">
+                      {entry.tonnesCo2e.toLocaleString('en-IN')} t
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[11px] text-[#FDE9B6]/75 whitespace-nowrap">
+                      {entry.blockHash.slice(0, 12)}…{entry.blockHash.slice(-6)}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      {entry.status === 'Retired' ? (
+                        <span className="text-[#F8CA48] font-extrabold uppercase">Retired</span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={retiringId === entry.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleRetire(entry.id, entry.serialCode);
+                          }}
+                          className="px-3 py-1.5 text-[11px] font-extrabold rounded-full bg-[#7B141A] border border-[#F8CA48] text-[#F8CA48] hover:bg-[#F8CA48] hover:text-[#120B38] transition-colors disabled:opacity-50"
+                        >
+                          {retiringId === entry.id ? 'Retiring...' : 'Retire Credit'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
+
+        {/* Cryptographic Block Inspector Drawer */}
+        {selectedCredit && (
+          <div className="symbio-reveal rounded-2xl bg-[#1A104F] border-2 border-[#F8CA48] p-5 space-y-3 mood-comic-card">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#CBA7F5]">
+                  SHA-256 Block Inspector · {selectedCredit.standard}
+                </div>
+                <h4 className="font-poster text-2xl text-[#F8CA48]">{selectedCredit.serialCode}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCredit(null)}
+                aria-label="Close block inspector"
+                className="p-1.5 rounded-full bg-[#27186A] text-[#F8CA48]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+              <div className="rounded-xl bg-[#120B38] border border-[#F8CA48]/30 p-3">
+                <div className="flex items-center justify-between text-[10px] font-sans font-bold text-[#FDE9B6]/70">
+                  <span>Current Block Hash</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHash(selectedCredit.blockHash)}
+                    className="inline-flex items-center gap-1 text-[#F8CA48]"
+                  >
+                    {copiedHash === selectedCredit.blockHash ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    Copy
+                  </button>
+                </div>
+                <div className="mt-1 break-all text-[#D2F27D] text-[11px]">{selectedCredit.blockHash}</div>
+              </div>
+              <div className="rounded-xl bg-[#120B38] border border-[#CBA7F5]/30 p-3">
+                <div className="flex items-center justify-between text-[10px] font-sans font-bold text-[#FDE9B6]/70">
+                  <span>Previous Block Link</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHash(selectedCredit.prevHash)}
+                    className="inline-flex items-center gap-1 text-[#CBA7F5]"
+                  >
+                    {copiedHash === selectedCredit.prevHash ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    Copy
+                  </button>
+                </div>
+                <div className="mt-1 break-all text-[#CBA7F5] text-[11px]">{selectedCredit.prevHash}</div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs text-[#FDE9B6]">
+              <span>Cluster: <strong className="text-[#FFF8E7]">{selectedCredit.cluster}</strong></span>
+              <span>Volume: <strong className="text-[#D2F27D]">{selectedCredit.tonnesCo2e.toLocaleString('en-IN')} tCO₂e</strong></span>
+              <span>Est. Value: <strong className="text-[#F8CA48]">₹{selectedCredit.estimatedValueInr.toLocaleString('en-IN')}</strong></span>
+              <span>Status: <strong className="text-[#CBA7F5]">{selectedCredit.status}</strong></span>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Live ESP32-S3 Modbus Telemetry Stream */}
+      {/* 02 · Interactive Live ESP32-S3 Modbus Telemetry Stream */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -272,14 +389,14 @@ export function LedgerTelemetryView({
               02. LIVE ESP32-S3 EDGE TELEMETRY
             </h3>
             <p className="text-xs text-[#FDE9B6]/80 mt-0.5">
-              Simulates the ₹29,000 read-only Modbus RTU gateway polling 5 Indian industrial plants every 2.8 seconds.
+              Live polling every 2.8s · Hover to preview, click any plant card to open sparklines &amp; read-only Modbus registers.
             </p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleInjectAnomaly}
-              className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold rounded-full border-2 transition-colors ${
+              onClick={() => handleToggleSpike('node-forge')}
+              className={`symbio-flash-card flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold rounded-full border-2 transition-colors ${
                 spikeNode
                   ? 'bg-[#7B141A] border-[#F8CA48] text-[#F8CA48]'
                   : 'bg-[#27186A] border-[#F6B6A5]/50 text-[#FFF8E7] hover:border-[#F6B6A5]'
@@ -300,7 +417,7 @@ export function LedgerTelemetryView({
         </div>
 
         {alerts.length > 0 && (
-          <div className="space-y-2">
+          <div className="space-y-2 symbio-reveal">
             {alerts.map((alert) => (
               <div
                 key={alert.id}
@@ -322,39 +439,43 @@ export function LedgerTelemetryView({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 tabular-nums">
           {readings.map((r) => {
             const tempHex = mapTempToHeatmapHex(r.temperatureC);
+            const active = selectedNodeId === r.nodeId;
+            const hist = historyByNode[r.nodeId] || [r.temperatureC];
+            const dotColor =
+              r.status === 'Anomaly' ? '#EF4444' : r.status === 'Warning' ? '#F8CA48' : '#22C55E';
             return (
-              <div
+              <button
+                type="button"
                 key={r.nodeId}
-                className={`rounded-2xl bg-[#27186A] border-2 p-4 space-y-3 transition-colors mood-comic-card ${
+                onClick={() => setSelectedNodeId(active ? null : r.nodeId)}
+                className={`symbio-flash-card text-left rounded-2xl border-2 p-4 space-y-3 mood-comic-card ${
                   r.status === 'Anomaly'
-                    ? 'border-[#F6B6A5] bg-[#7B141A]/75'
-                    : r.status === 'Warning'
-                      ? 'border-[#F8CA48]'
-                      : 'border-[#CBA7F5]/40'
+                    ? 'border-[#F6B6A5] bg-[#7B141A]/85'
+                    : active
+                      ? 'border-[#F8CA48] bg-[#352287] ring-2 ring-[#F8CA48]'
+                      : r.status === 'Warning'
+                        ? 'border-[#F8CA48] bg-[#27186A]'
+                        : 'border-[#CBA7F5]/45 bg-[#27186A]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[11px] font-mono text-[#CBA7F5]">{r.deviceId}</div>
+                    <div className="text-[11px] font-mono text-[#CBA7F5] flex items-center gap-1.5">
+                      <span
+                        className="symbio-live-dot"
+                        style={{ backgroundColor: dotColor, color: dotColor }}
+                      />
+                      {r.deviceId}
+                    </div>
                     <h4 className="text-sm font-extrabold text-[#FFF8E7] mt-0.5">{r.nodeName}</h4>
                   </div>
-                  <span
-                    className={`text-[11px] font-extrabold uppercase ${
-                      r.status === 'Anomaly'
-                        ? 'text-[#F8CA48]'
-                        : r.status === 'Warning'
-                          ? 'text-[#FCE17A]'
-                          : 'text-[#D2F27D]'
-                    }`}
-                  >
-                    {r.status}
-                  </span>
+                  <MiniSparkline values={hist} color={tempHex} />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[#F8CA48]/20 text-xs">
                   <div>
                     <div className="text-[#FDE9B6]/70 text-[10px] font-bold">Temp</div>
-                    <div className="font-mono font-bold" style={{ color: tempHex }}>
+                    <div className="font-mono font-bold text-sm" style={{ color: tempHex }}>
                       {r.temperatureC}°C
                     </div>
                   </div>
@@ -370,14 +491,80 @@ export function LedgerTelemetryView({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-[#FDE9B6]/80 font-medium">
+                <div className="flex items-center justify-between text-[11px] text-[#FDE9B6]/85 font-medium">
                   <span>{r.protocol}</span>
-                  <span className="font-mono font-bold text-[#F8CA48]">{r.efficiencyPct}% eff</span>
+                  <span className="font-mono font-bold text-[#F8CA48]">
+                    {active ? 'Inspecting' : `${r.efficiencyPct}% eff →`}
+                  </span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
+
+        {/* Live Node Diagnostic Drawer */}
+        {inspectedNode && (
+          <div className="symbio-reveal rounded-2xl bg-[#120B38] border-2 border-[#D2F27D] p-5 sm:p-6 space-y-4 mood-comic-card">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-mono font-bold text-[#D2F27D] uppercase tracking-wider">
+                  Live Node Diagnostics · {inspectedNode.deviceId} · {inspectedNode.protocol}
+                </div>
+                <h4 className="font-poster text-2xl sm:text-3xl text-[#FFF8E7] mt-0.5">
+                  {inspectedNode.nodeName}
+                </h4>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleToggleSpike(inspectedNode.nodeId)}
+                  className="px-3.5 py-1.5 rounded-full bg-[#7B141A] border border-[#F8CA48] text-[#F8CA48] text-xs font-extrabold hover:bg-[#F8CA48] hover:text-[#120B38] transition-colors"
+                >
+                  {spikeNode === inspectedNode.nodeId ? 'Clear Spike' : 'Spike This Node'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedNodeId(null)}
+                  aria-label="Close diagnostics"
+                  className="p-1.5 rounded-full bg-[#27186A] text-[#F8CA48]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
+              <div className="rounded-xl bg-[#1A104F] border border-[#F8CA48]/30 p-3">
+                <div className="text-[10px] font-bold text-[#FDE9B6]/70">Temperature</div>
+                <div className="font-mono text-lg font-bold text-[#F8CA48]">{inspectedNode.temperatureC} °C</div>
+              </div>
+              <div className="rounded-xl bg-[#1A104F] border border-[#F8CA48]/30 p-3">
+                <div className="text-[10px] font-bold text-[#FDE9B6]/70">Line Pressure</div>
+                <div className="font-mono text-lg font-bold text-[#FFF8E7]">{inspectedNode.pressureBar} bar</div>
+              </div>
+              <div className="rounded-xl bg-[#1A104F] border border-[#F8CA48]/30 p-3">
+                <div className="text-[10px] font-bold text-[#FDE9B6]/70">Power Demand</div>
+                <div className="font-mono text-lg font-bold text-[#CBA7F5]">{inspectedNode.powerKw} kW</div>
+              </div>
+              <div className="rounded-xl bg-[#1A104F] border border-[#F8CA48]/30 p-3">
+                <div className="text-[10px] font-bold text-[#FDE9B6]/70">Efficiency</div>
+                <div className="font-mono text-lg font-bold text-[#D2F27D]">{inspectedNode.efficiencyPct}%</div>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#1A104F] border border-[#CBA7F5]/35 p-4 text-[11px] font-mono text-[#FDE9B6] overflow-x-auto">
+              <div className="font-sans font-extrabold text-[#CBA7F5] uppercase mb-2">
+                Read-Only Modbus Register Map (Function 03/04 Only — Zero Write Access)
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <span>40001 · TEMP_C = <strong className="text-[#F8CA48]">{inspectedNode.temperatureC}</strong></span>
+                <span>40002 · FLOW = <strong className="text-[#FFF8E7]">{inspectedNode.flowValue}</strong></span>
+                <span>40003 · BAR = <strong className="text-[#CBA7F5]">{inspectedNode.pressureBar}</strong></span>
+                <span>40004 · KW = <strong className="text-[#D2F27D]">{inspectedNode.powerKw}</strong></span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

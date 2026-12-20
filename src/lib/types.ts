@@ -10,7 +10,9 @@ export type ClusterZone =
   | 'Ankleshwar GIDC'
   | 'Jamshedpur Steel Belt'
   | 'Sriperumbudur Corridor'
-  | 'Ludhiana Textile Park';
+  | 'Ludhiana Textile Park'
+  | 'Visakhapatnam Steel & Port Hub'
+  | 'Ahmedabad-Vapi Chemical Corridor';
 
 export type UserRole =
   | 'Plant Manager'
@@ -98,7 +100,7 @@ export interface OptimizerResult {
   summary: string;
   recommendedInterventions: Array<{
     title: string;
-    thermaxSystem: string;
+    recommendedSystem: string;
     estimatedCapexLakhs: number;
     annualSavingLakhs: number;
     co2ReductionTonnes: number;
@@ -198,8 +200,7 @@ export interface SecurityAuditEntry {
     | 'CONTRACT_SIGNED'
     | 'CREDIT_RETIRED'
     | 'MODBUS_CHECK'
-    | 'INQUIRY_SUBMITTED'
-    | 'DEMO_MODE_TOGGLE';
+    | 'INQUIRY_SUBMITTED';
   actor: string;
   detail: string;
   severity: 'ok' | 'warn' | 'lock';

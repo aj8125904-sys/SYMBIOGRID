@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowUpRight, Calendar, Grid, List, MapPin, Plus, X } from 'lucide-react';
+import { ArrowUpRight, Calendar, Check, Copy, Grid, List, MapPin, Plus, X } from 'lucide-react';
 import type { ClusterZone, ScheduleEvent } from '../lib/types';
 
 const DAYS: Array<ScheduleEvent['day']> = ['Dec 21', 'Dec 22', 'Dec 23', 'Dec 24'];
@@ -49,6 +49,8 @@ export function ScheduleView({ events, onRefresh }: ScheduleViewProps) {
   const [selectedDay, setSelectedDay] = useState<'All' | ScheduleEvent['day']>('Dec 21');
   const [selectedCat, setSelectedCat] = useState<'All' | ScheduleEvent['category']>('All');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
 
   const [day, setDay] = useState<ScheduleEvent['day']>('Dec 21');
@@ -217,10 +219,15 @@ export function ScheduleView({ events, onRefresh }: ScheduleViewProps) {
       ) : viewMode === 'list' ? (
         /* Mood Indigo Violet Event List Cards with location ↗ */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {filtered.map((ev) => (
+          {filtered.map((ev) => {
+            const active = selectedEvent?.id === ev.id;
+            return (
             <article
               key={ev.id}
-              className="rounded-2xl bg-[#27186A] border-2 border-[#F8CA48]/45 p-5 flex flex-col gap-3 hover:border-[#F8CA48] transition-all hover:-translate-y-0.5 mood-comic-card"
+              onClick={() => setSelectedEvent(active ? null : ev)}
+              className={`symbio-flash-card cursor-pointer rounded-2xl border-2 p-5 flex flex-col gap-3 mood-comic-card ${
+                active ? 'bg-[#352287] border-[#F8CA48] ring-2 ring-[#F8CA48]' : 'bg-[#27186A] border-[#F8CA48]/45 hover:border-[#F8CA48]'
+              }`}
             >
               <div className="flex items-center justify-between gap-3 text-xs">
                 <span className="font-mono font-bold text-[#F8CA48] tabular-nums">{ev.timeRange}</span>
@@ -242,7 +249,8 @@ export function ScheduleView({ events, onRefresh }: ScheduleViewProps) {
                 </span>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       ) : (
         /* Mood Indigo Vertical Hourly Grid (7am – 12am) */
@@ -264,9 +272,11 @@ export function ScheduleView({ events, onRefresh }: ScheduleViewProps) {
                       <span className="text-[11px] text-[#FDE9B6]/25 px-2">—</span>
                     ) : (
                       items.map((ev) => (
-                        <div
+                        <button
+                          type="button"
                           key={ev.id}
-                          className={`rounded-xl px-3.5 py-2 border-2 border-[#120B38] flex-1 min-w-[220px] ${CAT_CARD_COLOR[ev.category]}`}
+                          onClick={() => setSelectedEvent(selectedEvent?.id === ev.id ? null : ev)}
+                          className={`symbio-flash-card text-left rounded-xl px-3.5 py-2 border-2 border-[#120B38] flex-1 min-w-[220px] ${CAT_CARD_COLOR[ev.category]}`}
                         >
                           <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wider opacity-80">
                             <span>{ev.category}</span>
@@ -277,13 +287,61 @@ export function ScheduleView({ events, onRefresh }: ScheduleViewProps) {
                             <MapPin className="w-3 h-3" />
                             {ev.location} · {ev.cluster}
                           </div>
-                        </div>
+                        </button>
                       ))
                     )}
                   </div>
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {selectedEvent && (
+        <div className="symbio-reveal rounded-2xl bg-[#120B38] border-2 border-[#F8CA48] p-5 sm:p-6 space-y-3 mood-comic-card">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-mono font-bold text-[#D2F27D]">
+                {selectedEvent.day} · {selectedEvent.timeRange} · {selectedEvent.category}
+              </div>
+              <h3 className="font-poster text-2xl sm:text-3xl text-[#F8CA48] mt-0.5">
+                {selectedEvent.title}
+              </h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      `${selectedEvent.title} | ${selectedEvent.day} ${selectedEvent.timeRange} | ${selectedEvent.location} (${selectedEvent.cluster})`
+                    );
+                    setCopiedId(selectedEvent.id);
+                    window.setTimeout(() => setCopiedId(null), 1500);
+                  } catch {
+                    // Clipboard blocked
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#27186A] border border-[#F8CA48]/50 text-[#F8CA48] text-xs font-bold"
+              >
+                {copiedId === selectedEvent.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedId === selectedEvent.id ? 'Copied' : 'Copy Slot'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedEvent(null)}
+                aria-label="Close operational window"
+                className="p-1.5 rounded-full bg-[#27186A] text-[#F8CA48]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <p className="text-xs sm:text-sm text-[#FFF8E7] leading-relaxed">{selectedEvent.notes}</p>
+          <div className="flex flex-wrap gap-4 text-xs text-[#FDE9B6]">
+            <span>Location: <strong className="text-[#D2F27D]">{selectedEvent.location}</strong></span>
+            <span>Cluster: <strong className="text-[#CBA7F5]">{selectedEvent.cluster}</strong></span>
           </div>
         </div>
       )}

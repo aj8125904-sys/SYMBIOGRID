@@ -32,11 +32,64 @@ import {
   type FuelType,
 } from './src/lib/emissions';
 import { generateTelemetryBatch } from './src/lib/symbiosisEngine';
+import {
+  COMPREHENSIVE_FAQS,
+  INDUSTRIAL_HUBS,
+  SOLUTIONS_MODULES,
+  type GlobalSearchGroup,
+  type GlobalSearchHit,
+} from './src/lib/knowledgeBase';
+import { COMPLIANCE_STANDARDS, HARDWARE_BOM } from './src/lib/twinData';
 import type { ClusterZone, OptimizerResult, SiteInquiry, StreamCategory, UserProfile, UserRole } from './src/lib/types';
 import { IMG_CEMENT, IMG_SOLAR_BIOMASS, IMG_TURBINE, IMG_ZLD } from './server/seedData';
 
 const PORT = Number(process.env.PORT || 3000);
 const COOKIE_NAME = 'symbio_session';
+
+// Audio transcription requires v1beta (SDK 3.0+ defaults to v1).
+const audioAi = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
+
+const TRANSCRIBE_ALLOWED_MIMES = new Set([
+  'audio/webm',
+  'audio/mp4',
+  'audio/m4a',
+  'audio/x-m4a',
+  'audio/ogg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/aac',
+]);
+const TRANSCRIBE_MAX_BYTES = 4.5 * 1024 * 1024;
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const transcribeRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkTranscribeRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const bucket = transcribeRateBuckets.get(ip);
+  if (!bucket || now >= bucket.resetAt) {
+    transcribeRateBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (bucket.count >= 20) return false;
+  bucket.count += 1;
+  return true;
+}
+
+function normalizeAudioMime(rawMime: string | undefined): string {
+  const base = String(rawMime || 'audio/webm').split(';')[0].trim().toLowerCase();
+  if (base === 'audio/mp3') return 'audio/mpeg';
+  if (base === 'audio/x-wav') return 'audio/wav';
+  if (base === 'audio/x-m4a') return 'audio/mp4';
+  return base;
+}
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
@@ -376,6 +429,8 @@ async function createApp() {
       'Jamshedpur Steel Belt',
       'Sriperumbudur Corridor',
       'Ludhiana Textile Park',
+      'Visakhapatnam Steel & Port Hub',
+      'Ahmedabad-Vapi Chemical Corridor',
     ];
     const cluster: ClusterZone = allowedClusters.includes(body.cluster as ClusterZone)
       ? (body.cluster as ClusterZone)
@@ -702,6 +757,156 @@ async function createApp() {
   });
 
   // ---------------------------------------------------------------------------
+  // Global Multi-Entity Search (Hubs, Streams, Contracts, Schedule, Ledger, BOM, Solutions, FAQs)
+  // ---------------------------------------------------------------------------
+  app.get('/api/search', (req: Request, res: Response) => {
+    const rawQ = String(req.query.q || '').trim().slice(0, 100);
+    const q = rawQ.toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const matches = (...fields: Array<string | number | undefined>) => {
+      if (tokens.length === 0) return true;
+      const haystack = fields.filter((f) => f !== undefined && f !== null).join(' ').toLowerCase();
+      return tokens.every((tok) => haystack.includes(tok));
+    };
+
+    const db = getDb();
+    const groups: GlobalSearchGroup[] = [];
+    const pushGroup = (key: string, label: string, items: GlobalSearchHit[]) => {
+      if (items.length > 0) {
+        groups.push({ key, label, items: items.slice(0, q ? 8 : 3) });
+      }
+    };
+
+    pushGroup(
+      'hubs',
+      'Industrial Clusters & Hubs',
+      INDUSTRIAL_HUBS.filter((h) =>
+        matches(h.name, h.state, h.sectorFocus, h.highlight, h.primaryStreams.join(' '), h.tempRangeC)
+      ).map((h) => ({
+        id: h.id,
+        title: h.name,
+        subtitle: `${h.state} · ${h.sectorFocus}`,
+        meta: `${h.tempRangeC} · ${h.co2PotentialTonnesYr.toLocaleString('en-IN')} t/yr potential`,
+        badge: `${h.activePlants} plants`,
+        tab: h.targetTab,
+      }))
+    );
+
+    pushGroup(
+      'streams',
+      'Symbiosis Waste Streams',
+      db.listings
+        .filter((l) =>
+          matches(l.title, l.producerPlant, l.cluster, l.category, l.recommendedTech, l.quantityDisplay, l.status)
+        )
+        .map((l) => ({
+          id: l.id,
+          title: l.title,
+          subtitle: `${l.producerPlant} · ${l.cluster}`,
+          meta: `${l.quantityDisplay} · ${l.annualCo2SavedTonnes.toLocaleString('en-IN')} tCO₂e/yr`,
+          badge: l.category,
+          tab: 'exchange',
+        }))
+    );
+
+    pushGroup(
+      'contracts',
+      'Active Exchange Contracts',
+      db.contracts
+        .filter((c) => matches(c.id, c.listingTitle, c.sellerPlant, c.buyerPlant, c.cluster, c.category, c.status))
+        .map((c) => ({
+          id: c.id,
+          title: c.listingTitle,
+          subtitle: `${c.sellerPlant} → ${c.buyerPlant}`,
+          meta: `${c.annualCo2SavedTonnes.toLocaleString('en-IN')} tCO₂e/yr · ₹${c.annualValueLakhs} L`,
+          badge: c.status,
+          tab: 'exchange',
+        }))
+    );
+
+    pushGroup(
+      'schedule',
+      'Live Dispatch Schedule',
+      db.schedule
+        .filter((s) => matches(s.title, s.location, s.cluster, s.category, s.day, s.notes))
+        .map((s) => ({
+          id: s.id,
+          title: s.title,
+          subtitle: `${s.location} · ${s.cluster}`,
+          meta: `${s.day} · ${s.timeRange}`,
+          badge: s.category,
+          tab: 'schedule',
+        }))
+    );
+
+    pushGroup(
+      'ledger',
+      'Carbon Credit Ledger',
+      db.carbonLedger
+        .filter((c) => matches(c.serialCode, c.sourcePlant, c.buyerPlant, c.cluster, c.standard, c.status, c.category))
+        .map((c) => ({
+          id: c.id,
+          title: c.serialCode,
+          subtitle: `${c.sourcePlant} → ${c.buyerPlant}`,
+          meta: `${c.tonnesCo2e.toLocaleString('en-IN')} tCO₂e · ${c.standard}`,
+          badge: c.status,
+          tab: 'ledger',
+        }))
+    );
+
+    pushGroup(
+      'hardware',
+      'Edge Hardware Kit & BOM',
+      HARDWARE_BOM.filter((b) => matches(b.item, b.qty, b.costInr, b.purpose)).map((b, idx) => ({
+        id: `bom-${idx}`,
+        title: b.item,
+        subtitle: b.purpose,
+        meta: `${b.qty} · ${b.costInr}`,
+        badge: 'ESP32 Kit',
+        tab: 'blueprint',
+      }))
+    );
+
+    const capabilityHits: GlobalSearchHit[] = [
+      ...SOLUTIONS_MODULES.filter((m) =>
+        matches(m.num, m.title, m.shortTag, m.summary, m.engineering, m.platformTool)
+      ).map((m) => ({
+        id: `mod-${m.num}`,
+        title: `${m.num} · ${m.title}`,
+        subtitle: m.summary,
+        meta: m.shortTag,
+        badge: 'Module',
+        tab: 'themes' as const,
+      })),
+      ...COMPLIANCE_STANDARDS.filter((s) => matches(s.name, s.tier, s.tag)).map((s, idx) => ({
+        id: `std-${idx}`,
+        title: s.name,
+        subtitle: `${s.tier} · ${s.tag}`,
+        meta: 'Verified Benchmark',
+        badge: 'Standard',
+        tab: 'themes' as const,
+      })),
+    ];
+    pushGroup('solutions', 'Capabilities & Standards', capabilityHits);
+
+    pushGroup(
+      'faqs',
+      'Operator FAQs & Guides',
+      COMPREHENSIVE_FAQS.filter((f) => matches(f.q, f.a, f.category, f.tags.join(' '))).map((f) => ({
+        id: f.id,
+        title: f.q,
+        subtitle: f.a,
+        meta: f.category,
+        badge: 'FAQ',
+        tab: 'themes',
+      }))
+    );
+
+    const totalHits = groups.reduce((acc, g) => acc + g.items.length, 0);
+    res.json({ query: rawQ, totalHits, groups });
+  });
+
+  // ---------------------------------------------------------------------------
   // Server-Side Gemini AI Industrial Decarbonisation Optimizer (Interactions API)
   // ---------------------------------------------------------------------------
   app.post('/api/ai/optimize', async (req: Request, res: Response) => {
@@ -757,7 +962,7 @@ Computed Engineering Baseline (CEA v22.0 = 0.675 kg CO2/kWh & IPCC AR6):
 - BEE PAT ESCert Equivalent: ${calc.escertMtoeEquivalent} Mtoe/yr
 Operator Notes: ${body.notes || 'Seeking fastest ROI waste-heat recovery and cross-plant circularity match.'}
 
-Return 3 concrete, actionable Indian industrial interventions aligned with Thermax technologies (WHRB, Vapour Absorption Chiller, ORC, AFBC Biomass Co-firing, RO+MEE ZLD, Steam Economiser), realistic INR CAPEX/savings, a SEBI BRSR Core Principle 6 reporting paragraph, and a BEE PAT / CCTS readiness note.`;
+Return 3 concrete, actionable Indian industrial interventions (WHRB, Vapour Absorption Chiller, ORC, AFBC Biomass Co-firing, RO+MEE ZLD, Steam Economiser), realistic INR CAPEX/savings, a SEBI BRSR Core Principle 6 reporting paragraph, and a BEE PAT / CCTS readiness note.`;
 
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
@@ -778,7 +983,7 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
                   type: 'object',
                   properties: {
                     title: { type: 'string' },
-                    thermaxSystem: { type: 'string' },
+                    recommendedSystem: { type: 'string' },
                     estimatedCapexLakhs: { type: 'number' },
                     annualSavingLakhs: { type: 'number' },
                     co2ReductionTonnes: { type: 'number' },
@@ -787,7 +992,7 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
                   },
                   required: [
                     'title',
-                    'thermaxSystem',
+                    'recommendedSystem',
                     'estimatedCapexLakhs',
                     'annualSavingLakhs',
                     'co2ReductionTonnes',
@@ -819,7 +1024,7 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
         recommendedInterventions: [
           {
             title: 'Exhaust Gas Waste Heat Recovery Boiler (WHRB)',
-            thermaxSystem: 'Thermax Modular Finned-Tube WHRB',
+            recommendedSystem: 'Modular Finned-Tube WHRB System',
             estimatedCapexLakhs: Math.round(calc.estimatedCapexLakhs * 0.56),
             annualSavingLakhs: Math.round(calc.annualCostSavingLakhs * 0.55),
             co2ReductionTonnes: Math.round(calc.annualCo2AvoidedTonnes * 0.58),
@@ -828,7 +1033,7 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
           },
           {
             title: 'Vapour Absorption Chiller (VAM) Cluster Tie-In',
-            thermaxSystem: 'Thermax Hot-Water / Exhaust-Fired VAM',
+            recommendedSystem: 'Hot-Water / Exhaust-Fired VAM Chiller',
             estimatedCapexLakhs: Math.round(calc.estimatedCapexLakhs * 0.28),
             annualSavingLakhs: Math.round(calc.annualCostSavingLakhs * 0.29),
             co2ReductionTonnes: Math.round(calc.annualCo2AvoidedTonnes * 0.27),
@@ -837,7 +1042,7 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
           },
           {
             title: 'Read-Only ESP32-S3 Edge Telemetry & Automated BRSR',
-            thermaxSystem: 'SymbioGrid Non-Invasive Retrofit Kit (₹29,000)',
+            recommendedSystem: 'SymbioGrid Non-Invasive Retrofit Kit (₹29,000)',
             estimatedCapexLakhs: 0.3,
             annualSavingLakhs: Math.round(calc.annualCostSavingLakhs * 0.16),
             co2ReductionTonnes: Math.round(calc.annualCo2AvoidedTonnes * 0.15),
@@ -853,24 +1058,39 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
   });
 
   app.post('/api/ai/match-advisor', async (req: Request, res: Response) => {
-    const { targetCluster, preferredTempC } = req.body as {
-      targetCluster?: ClusterZone;
+    const { targetCluster, category, strictCluster = true, preferredTempC } = req.body as {
+      targetCluster?: ClusterZone | 'All';
+      category?: StreamCategory | 'All';
+      strictCluster?: boolean;
       preferredTempC?: number;
     };
     const db = getDb();
-    const clusterLabel = targetCluster || 'Pune-Chakan Auto Hub';
+    const clusterLabel = targetCluster && targetCluster !== 'All' ? targetCluster : 'All Indian Clusters';
     const temp = Number(preferredTempC) || 220;
-    const candidates = db.listings.slice(0, 6);
-    const topMatch = candidates[0];
+
+    let candidates = db.listings;
+    if (strictCluster && targetCluster && targetCluster !== 'All') {
+      candidates = candidates.filter((l) => l.cluster === targetCluster);
+    }
+    if (category && category !== 'All') {
+      candidates = candidates.filter((l) => l.category === category);
+    }
+    const topMatch = [...candidates].sort((a, b) => a.paybackMonths - b.paybackMonths)[0];
+    const clusterFallback =
+      targetCluster && targetCluster !== 'All'
+        ? db.listings.find((l) => l.cluster === targetCluster)
+        : undefined;
 
     res.json({
-      headline: `AI Symbiosis Match Report — ${clusterLabel} (${temp} °C Target)`,
+      headline: `AI Symbiosis Match Report — ${clusterLabel}${category && category !== 'All' ? ` · ${category}` : ''} (${temp} °C Target)`,
       recommendation: topMatch
-        ? `Prioritize ${topMatch.title} (${topMatch.producerPlant}) for immediate ${topMatch.distanceKm} km insulated tie-in. Projected payback is ${topMatch.paybackMonths} months with ${topMatch.annualCo2SavedTonnes.toLocaleString('en-IN')} tCO₂e/yr abated.`
-        : 'Add a waste-heat stream to compute optimal cross-plant tie-ins.',
+        ? `Prioritize ${topMatch.title} (${topMatch.producerPlant}, ${topMatch.cluster}) for a ${topMatch.distanceKm} km insulated tie-in. Projected payback is ${topMatch.paybackMonths} months with ${topMatch.annualCo2SavedTonnes.toLocaleString('en-IN')} tCO₂e/yr abated.`
+        : clusterFallback
+          ? `No "${category}" listing is live in ${clusterLabel} yet. Closest in-cluster opportunity: ${clusterFallback.title} (${clusterFallback.category}, ${clusterFallback.paybackMonths} mo payback), or switch to Ranking All Clusters.`
+          : 'No active listings match this filter yet — publish a stream or broaden your cluster selection.',
       horizon2031Note:
         'By 2031, autonomous valve balancing and rising CCTS credit pricing (~₹2,300/tCO₂e) lift net cluster IRR by an estimated +28% over 2026 baseline tariffs.',
-      bestListingId: topMatch?.id || null,
+      bestListingId: topMatch?.id || clusterFallback?.id || null,
     });
   });
 
@@ -899,12 +1119,15 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
         return 'SymbioGrid uses verified Indian baselines: CEA v22.0 grid factor of 0.675 kg CO₂/kWh, India’s 2030 WHR potential of 83 Mtoe/yr (Cement 20, Steel 18, Chemicals 15), and BEE PAT Cycle I benchmark of 8.67 Mtoe. Every signed match automatically mints a SHA-256 hash-chained carbon credit ready for BRSR Core Principle 6 & CCTS.';
       }
       if (q.includes('solution') || q.includes('module') || q.includes('capabilit') || q.includes('theme') || q.includes('compliance')) {
-        return 'Open the SOLUTIONS tab to explore our 6 core industrial modules: OT Security, Energy Security, Decarbonisation, Circular Resource Exchange, AI Retrofit & Forecasting, and Smart Eco-Park Infrastructure — along with operator FAQ and compliance standards.';
+        return 'Open the SOLUTIONS tab to explore our 7 core industrial modules (OT Security, Energy Security, Decarbonisation, Circular Exchange, AI Forecasting, Smart Eco-Park Twin, and Operator Skill) plus 12 searchable operator FAQs and compliance standards.';
+      }
+      if (q.includes('search') || q.includes('cluster') || q.includes('hub') || q.includes('city') || q.includes('place') || q.includes('vizag') || q.includes('visakhapatnam') || q.includes('ahmedabad') || q.includes('vapi')) {
+        return 'Press Ctrl+K (or click Search in the top header) to search across 7 Indian industrial hubs — Pune-Chakan, Ankleshwar GIDC, Jamshedpur, Sriperumbudur, Ludhiana, Visakhapatnam Steel/Port Hub, and Ahmedabad-Vapi — plus streams, contracts, schedules, carbon credits, hardware BOM, and FAQs!';
       }
       if (q.includes('ledger') || q.includes('credit') || q.includes('hash') || q.includes('sensor')) {
-        return `Currently ${db.carbonLedger.length} hash-chained carbon credit blocks are recorded in the immutable ledger, and ${db.listings.length} live resource streams are listed across 5 Indian manufacturing hubs. Open LEDGER to verify the SHA-256 chain, retire a credit, or test live anomaly alerts!`;
+        return `Currently ${db.carbonLedger.length} hash-chained carbon credit blocks are recorded in the immutable ledger, and ${db.listings.length} live resource streams are listed across our active manufacturing hubs. Open LEDGER to verify the SHA-256 chain, retire a credit, or test thermal spike alerts!`;
       }
-      return `Hey! I’m SYMBIO, your industrial operations guide. SymbioGrid tracks ${db.listings.length} active waste-heat/circularity streams and ${db.contracts.length} matched contracts across Pune-Chakan, Ankleshwar GIDC, Jamshedpur, Sriperumbudur & Ludhiana. Ask me about CEA v22.0 math, our ₹29,000 ESP32-S3 edge kit, zero-preview WhatsApp/SMS OTP, Google Sign-In, or the carbon ledger!`;
+      return `Hey! I’m SYMBIO, your industrial operations guide. SymbioGrid tracks ${db.listings.length} active waste-heat/circularity streams and ${db.contracts.length} matched contracts across 7 regional hubs (Pune-Chakan, Ankleshwar, Jamshedpur, Sriperumbudur, Ludhiana, Visakhapatnam & Ahmedabad-Vapi). Press Ctrl+K for Global Search or ask me about CEA v22.0 math, our ₹29,000 ESP32-S3 kit, OTP, or the carbon ledger!`;
     };
 
     const apiKey = process.env.GEMINI_API_KEY;
@@ -926,13 +1149,121 @@ Return 3 concrete, actionable Indian industrial interventions aligned with Therm
         model: 'gemini-helium',
         input: `${contextLine ? contextLine + '\n' : ''}User: ${promptText}`,
         system_instruction:
-          `You are SYMBIO, a concise plant operations guide for SymbioGrid, an industrial symbiosis and decarbonisation platform. Keep answers under 3 crisp sentences, grounded in these verified figures: CEA v22.0 = 0.675 kg CO2/kWh, WHR potential = 83 Mtoe/yr, edge hardware kit = ₹29,000 ESP32-S3 read-only Modbus RTU, ${db.listings.length} exchange streams, ${db.contracts.length} contracts, ${db.carbonLedger.length} SHA-256 ledger blocks, zero-preview WhatsApp/SMS OTP + AES-256-GCM encryption, and live Firebase Google Sign-In.`,
+          `You are SYMBIO, a concise, authoritative plant operations guide for SymbioGrid, an industrial symbiosis and decarbonisation platform. Reply under 3 crisp sentences unless asked for step-by-step detail. Always write in the Roman/English alphabet (if the user writes in Hinglish, respond in clear Romanized Hinglish; if in English, respond in crisp English; never output Devanagari script unless explicitly requested). Ground answers in these verified facts: CEA v22.0 = 0.675 kg CO2/kWh, WHR potential = 83 Mtoe/yr, edge hardware kit = ₹29,000 ESP32-S3 read-only Modbus RTU, ${db.listings.length} exchange streams, ${db.contracts.length} contracts, ${db.carbonLedger.length} SHA-256 ledger blocks, zero-preview WhatsApp/SMS OTP + AES-256-GCM encryption, and live Firebase Google Sign-In. Global Search (Ctrl+K or Search button in the top bar) queries 7 Indian industrial hubs (Pune-Chakan Auto Hub, Ankleshwar GIDC, Jamshedpur Steel Belt, Sriperumbudur Corridor, Ludhiana Textile Park, Visakhapatnam Steel & Port Hub, Ahmedabad-Vapi Chemical Corridor), streams, contracts, schedules, carbon credits, hardware BOM, 7 SOLUTIONS modules (incl. Operator Skill & Guided Ops), and 12 searchable operator FAQs.`,
         store: false,
       });
       const reply = interaction.output_text?.trim();
       res.json({ reply: reply || deterministicAnswer(), source: reply ? 'gemini' : 'knowledge-base' });
     } catch {
       res.json({ reply: deterministicAnswer(), source: 'knowledge-base' });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Server-Side Voice Transcription (Gemini 3.5 Transcribe -> Romanized Hinglish / English)
+  // ---------------------------------------------------------------------------
+  app.post('/api/ai/transcribe', express.json({ limit: '6mb' }), async (req: Request, res: Response) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkTranscribeRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many voice requests. Please wait a moment and try again.' });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(503).json({
+        error: 'Voice transcription is unavailable because GEMINI_API_KEY is not configured on the server.',
+      });
+      return;
+    }
+
+    const body = req.body as { audioBase64?: unknown; mimeType?: unknown };
+    if (typeof body?.audioBase64 !== 'string' || !body.audioBase64.trim()) {
+      res.status(400).json({ error: 'Audio recording payload is missing.' });
+      return;
+    }
+
+    const cleanBase64 = body.audioBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+      res.status(400).json({ error: 'Invalid audio encoding.' });
+      return;
+    }
+
+    const approxBytes = Math.floor((cleanBase64.length * 3) / 4);
+    if (approxBytes < 200) {
+      res.status(400).json({ error: 'Recording is too short. Speak for at least a second and try again.' });
+      return;
+    }
+    if (approxBytes > TRANSCRIBE_MAX_BYTES) {
+      res.status(413).json({ error: 'Recording is too large. Please keep voice clips under 60 seconds.' });
+      return;
+    }
+
+    const mimeType = normalizeAudioMime(typeof body.mimeType === 'string' ? body.mimeType : undefined);
+    if (!TRANSCRIBE_ALLOWED_MIMES.has(mimeType)) {
+      res.status(415).json({ error: `Unsupported audio format: ${mimeType}` });
+      return;
+    }
+
+    try {
+      const client =
+        audioAi ||
+        new GoogleGenAI({
+          apiKey,
+          apiVersion: 'v1beta',
+          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        });
+
+      const interaction = await client.interactions.create({
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            data: cleanBase64,
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text:
+              'Transcribe the spoken words verbatim as a single clean text query. CRITICAL SCRIPT RULE: If the speaker speaks Hindi or Hinglish, write the EXACT spoken Hindi/Hinglish words using ONLY the English/Roman alphabet (Latin letters ONLY — for example: "Pune-Chakan mein kaunse waste heat streams hain", "edge kit kitne rupaye ka hai", "mujhe carbon ledger dikhao"). NEVER write Devanagari/Hindi script characters. If the speaker speaks English, write exact English. Keep technical terms accurate (CEA v22.0, ESP32-S3, ZLD, WHRB, BRSR, CCTS, OTP, SHA-256). Return ONLY the exact transcribed words with no quotes, prefix, or extra commentary.',
+          },
+        ],
+        store: false,
+      });
+
+      let text = (interaction.output_text || '').trim().replace(/^["']|["']$/g, '').trim();
+
+      // Safety guarantee: if any Devanagari characters appear, transliterate word-for-word to Romanized Hinglish.
+      if (text && DEVANAGARI_RE.test(text)) {
+        const aiText = new GoogleGenAI({
+          apiKey,
+          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        });
+        const translit = await aiText.interactions.create({
+          model: 'gemini-helium',
+          input: text,
+          system_instruction:
+            'Convert the user text word-for-word into Romanized Hinglish using ONLY English Latin letters (A-Z, a-z, digits, basic punctuation). NEVER translate Hindi words to different English meanings—transliterate the exact spoken Hindi/Hinglish words in English spelling (e.g. "मेरा नाम क्या है" -> "Mera naam kya hai"). Preserve technical terms and numbers accurately. Output ONLY the converted text.',
+          store: false,
+        });
+        const converted = translit.output_text?.trim().replace(/^["']|["']$/g, '').trim();
+        if (converted) {
+          text = converted;
+        }
+      }
+
+      if (!text) {
+        res.status(422).json({ error: 'Could not detect clear speech. Please speak closer to the mic and try again.' });
+        return;
+      }
+
+      res.json({ text, script: 'latin', model: 'gemini-3.5-transcribe' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Transcription service failed.';
+      console.error('Voice transcription error:', msg);
+      res.status(502).json({
+        error: 'Could not transcribe audio right now. Please try again or type your question.',
+      });
     }
   });
 

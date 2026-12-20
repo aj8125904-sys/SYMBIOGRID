@@ -28,6 +28,8 @@ const CLUSTERS: ClusterZone[] = [
   'Jamshedpur Steel Belt',
   'Sriperumbudur Corridor',
   'Ludhiana Textile Park',
+  'Visakhapatnam Steel & Port Hub',
+  'Ahmedabad-Vapi Chemical Corridor',
 ];
 
 export function OptimizerView({ user, listings = [], contracts = [] }: OptimizerViewProps) {
@@ -146,7 +148,7 @@ export function OptimizerView({ user, listings = [], contracts = [] }: Optimizer
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b-2 border-[#F8CA48]/30">
         <div>
           <div className="text-xs font-extrabold tracking-widest text-[#D2F27D] mb-1">
-            THEME 3 &amp; 5 · CEA v22.0 ENGINE
+            CEA v22.0 DECARBONISATION ENGINE
           </div>
           <h2 className="font-poster text-4xl sm:text-5xl text-[#F8CA48] leading-none">
             DECARBONISATION &amp; AI OPTIMIZER
@@ -314,7 +316,7 @@ export function OptimizerView({ user, listings = [], contracts = [] }: Optimizer
             className="w-full flex items-center justify-center gap-2 py-3 text-sm font-extrabold rounded-xl bg-[#7B141A] hover:bg-[#9E1F27] border-2 border-[#F8CA48] text-[#F8CA48] disabled:opacity-50 transition-colors mood-ticket-clip print:hidden"
           >
             {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {aiLoading ? 'RUNNING AI ENGINEERING ANALYSIS...' : 'GENERATE THERMAX AI RETROFIT PLAN'}
+            {aiLoading ? 'RUNNING AI ENGINEERING ANALYSIS...' : 'GENERATE AI RETROFIT PLAN'}
           </button>
         </div>
 
@@ -325,27 +327,27 @@ export function OptimizerView({ user, listings = [], contracts = [] }: Optimizer
               VERIFIED ANNUAL IMPACT
             </h3>
             <div className="grid grid-cols-2 gap-5 tabular-nums">
-              <div className="rounded-xl bg-[#27186A]/70 border border-[#D2F27D]/30 p-3.5">
+              <div className="symbio-flash-card rounded-xl bg-[#27186A]/70 border border-[#D2F27D]/30 p-3.5">
                 <div className="text-[11px] font-bold text-[#FDE9B6]/80">Avoided Emissions</div>
                 <div className="mt-1 text-2xl md:text-3xl font-bold font-mono text-[#D2F27D]">
                   {calc.annualCo2AvoidedTonnes.toLocaleString('en-IN')} t
                 </div>
                 <div className="text-[11px] text-[#FDE9B6]/70 mt-0.5">CO₂e / year</div>
               </div>
-              <div className="rounded-xl bg-[#27186A]/70 border border-[#F8CA48]/30 p-3.5">
+              <div className="symbio-flash-card rounded-xl bg-[#27186A]/70 border border-[#F8CA48]/30 p-3.5">
                 <div className="text-[11px] font-bold text-[#FDE9B6]/80">Energy Cost Saving</div>
                 <div className="mt-1 text-2xl md:text-3xl font-bold font-mono text-[#F8CA48]">
                   {formatInrLakhs(calc.annualCostSavingLakhs)}
                 </div>
                 <div className="text-[11px] text-[#FDE9B6]/70 mt-0.5">per operating year</div>
               </div>
-              <div className="rounded-xl bg-[#27186A]/70 border border-[#F6B6A5]/30 p-3.5">
+              <div className="symbio-flash-card rounded-xl bg-[#27186A]/70 border border-[#F6B6A5]/30 p-3.5">
                 <div className="text-[11px] font-bold text-[#FDE9B6]/80">Indicative CAPEX / Payback</div>
                 <div className="mt-1 text-lg font-bold font-mono text-[#FFF8E7]">
                   {formatInrLakhs(calc.estimatedCapexLakhs)} · {calc.paybackMonths} mo
                 </div>
               </div>
-              <div className="rounded-xl bg-[#27186A]/70 border border-[#CBA7F5]/30 p-3.5">
+              <div className="symbio-flash-card rounded-xl bg-[#27186A]/70 border border-[#CBA7F5]/30 p-3.5">
                 <div className="text-[11px] font-bold text-[#FDE9B6]/80">BEE PAT ESCerts / CCTS</div>
                 <div className="mt-1 text-lg font-bold font-mono text-[#CBA7F5]">
                   {calc.escertMtoeEquivalent} Mtoe · {formatInrLakhs(calc.carbonCreditValueLakhs)}
@@ -397,14 +399,14 @@ export function OptimizerView({ user, listings = [], contracts = [] }: Optimizer
             {aiResult.recommendedInterventions.map((rec, idx) => {
               const cardBorder = idx === 0 ? 'border-[#D2F27D]' : idx === 1 ? 'border-[#F8CA48]' : 'border-[#CBA7F5]';
               return (
-                <div key={idx} className={`rounded-xl bg-[#27186A] border-2 ${cardBorder} p-4 flex flex-col`}>
+                <div key={idx} className={`symbio-flash-card rounded-xl bg-[#27186A] border-2 ${cardBorder} p-4 flex flex-col`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h4 className="text-sm font-extrabold text-[#FFF8E7]">{rec.title}</h4>
                     <span className="text-xs font-mono font-bold text-[#D2F27D] tabular-nums">
                       {Math.round(rec.co2ReductionTonnes).toLocaleString('en-IN')} t/yr
                     </span>
                   </div>
-                  <p className="mt-1 text-xs font-bold text-[#F8CA48]">{rec.thermaxSystem}</p>
+                  <p className="mt-1 text-xs font-bold text-[#F8CA48]">{rec.recommendedSystem}</p>
                   <p className="mt-2 text-xs text-[#FDE9B6] leading-relaxed flex-1">{rec.rationale}</p>
                   <div className="mt-3 pt-2 border-t border-[#F8CA48]/20 flex flex-wrap gap-2 text-[11px] font-mono text-[#CBA7F5] tabular-nums">
                     <span>CAPEX: {formatInrLakhs(rec.estimatedCapexLakhs)}</span>

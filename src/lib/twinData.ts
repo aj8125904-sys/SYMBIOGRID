@@ -23,7 +23,7 @@ export const TWIN_NODES: TwinNodeSpec[] = [
     colorHex: '#e89b2d',
     subComponents: [
       { id: 'f-furnace', label: 'Reheat Furnace Exhaust', spec: '285 °C flue gas manifold', status: 'Recovering', metric: '4.2 MWth' },
-      { id: 'f-whrb', label: 'Thermax WHRB Core', spec: 'Finned-tube waste heat boiler', status: 'Optimal', metric: '86% eff' },
+      { id: 'f-whrb', label: 'Modular WHRB Core', spec: 'Finned-tube waste heat boiler', status: 'Optimal', metric: '86% eff' },
       { id: 'f-sensor', label: 'ESP32-CHK-01 Edge Tap', spec: 'Read-only PT1000 + RS-485', status: 'Optimal', metric: 'TLS 1.3' },
     ],
   },
@@ -101,42 +101,234 @@ export const TWIN_NODES: TwinNodeSpec[] = [
   },
 ];
 
-export const HARDWARE_BOM = [
-  { item: 'Industrial Edge Gateway (ESP32-S3 + Wi-Fi/LTE + RS-485)', qty: '1 unit', costInr: '₹4,800', costNum: 4800, purpose: 'Read-only Modbus polling & TLS 1.3 MQTT telemetry' },
-  { item: 'PT1000 Class-A RTD Exhaust Gas Probe (up to 450 °C)', qty: '2 probes', costInr: '₹3,600', costNum: 3600, purpose: 'Flue-gas inlet/outlet delta-T energy balance' },
-  { item: 'Clamp-On Ultrasonic Flowmeter (Non-invasive)', qty: '1 unit', costInr: '₹14,500', costNum: 14500, purpose: 'ZLD permeate & steam condensate volume tracking' },
-  { item: 'Current Transformer (CT) Clamp + DIN Power Meter', qty: '1 set', costInr: '₹2,900', costNum: 2900, purpose: 'Live kW demand & CEA v22.0 Scope 2 baseline' },
-  { item: 'IP65 Weatherproof Enclosure + 24V SMPS + Surge Arrestor', qty: '1 kit', costInr: '₹3,200', costNum: 3200, purpose: 'Foundry/kiln dust, heat, and EMI shielding' },
+export interface BomComponentSpec {
+  id: string;
+  item: string;
+  qty: string;
+  costInr: string;
+  costNum: number;
+  purpose: string;
+  specRange: string;
+  accuracy: string;
+  protocol: string;
+  rating: string;
+  leadTime: string;
+  calibration: string;
+}
+
+export interface DeploymentPhaseSpec {
+  phase: string;
+  title: string;
+  detail: string;
+  owner: string;
+  downtime: string;
+  checklist: string[];
+  deliverable: string;
+}
+
+export interface ComplianceStandardSpec {
+  name: string;
+  tier: string;
+  tag: string;
+  authority: string;
+  verifiedMetric: string;
+  summary: string;
+  symbioAutomation: string;
+  formulaNote: string;
+}
+
+export const HARDWARE_BOM: BomComponentSpec[] = [
+  {
+    id: 'bom-gateway',
+    item: 'Industrial Edge Gateway (ESP32-S3 + Wi-Fi/LTE + RS-485)',
+    qty: '1 unit',
+    costInr: '₹4,800',
+    costNum: 4800,
+    purpose: 'Read-only Modbus polling & TLS 1.3 MQTT telemetry',
+    specRange: 'Dual-core 240 MHz · 8 MB PSRAM · 4G Cat-1 fallback',
+    accuracy: 'CRC-16 frame validation · < 1.2s publish latency',
+    protocol: 'RS-485 Modbus RTU (Function 03/04 only) → MQTT TLS 1.3',
+    rating: 'Optical isolation 2.5 kV · -20 °C to +75 °C',
+    leadTime: '3–5 days (ex-stock Pune / Bengaluru)',
+    calibration: 'OTA signed firmware · 12-month watchdog check',
+  },
+  {
+    id: 'bom-pt1000',
+    item: 'PT1000 Class-A RTD Exhaust Gas Probe (up to 450 °C)',
+    qty: '2 probes',
+    costInr: '₹3,600',
+    costNum: 3600,
+    purpose: 'Flue-gas inlet/outlet delta-T energy balance',
+    specRange: '-50 °C to +450 °C · SS316L thermowell sheath',
+    accuracy: '±(0.15 + 0.002|T|) °C (IEC 60751 Class-A)',
+    protocol: '3-wire compensated analog → MAX31865 15-bit ADC',
+    rating: 'Vibration-resistant · Corrosive flue-gas rated',
+    leadTime: '4–6 days (custom thermowell length)',
+    calibration: 'NABL traceable · Annual ice-point/dry-block check',
+  },
+  {
+    id: 'bom-flow',
+    item: 'Clamp-On Ultrasonic Flowmeter (Non-invasive)',
+    qty: '1 unit',
+    costInr: '₹14,500',
+    costNum: 14500,
+    purpose: 'ZLD permeate & steam condensate volume tracking',
+    specRange: 'DN25–DN300 pipe OD · 0.03–32 m/s transit-time',
+    accuracy: '±1.0% of reading · Repeatability ±0.2%',
+    protocol: '4–20 mA + RS-485 Modbus · Zero pipe cutting',
+    rating: 'IP68 transducer heads · -30 °C to +160 °C pipe wall',
+    leadTime: '7–10 days (couplant gel & SS straps included)',
+    calibration: 'Zero-flow field calibration · Bi-annual check',
+  },
+  {
+    id: 'bom-ct',
+    item: 'Current Transformer (CT) Clamp + DIN Power Meter',
+    qty: '1 set',
+    costInr: '₹2,900',
+    costNum: 2900,
+    purpose: 'Live kW demand & CEA v22.0 Scope 2 baseline',
+    specRange: 'Split-core 100A/400A · 3-phase True-RMS kW/PF/kWh',
+    accuracy: 'IEC 62053-21 Class 1.0 active energy',
+    protocol: 'RS-485 Modbus registers (V, I, PF, kW, kWh)',
+    rating: 'CAT III 600V insulated split-core clip-on',
+    leadTime: '2–4 days (zero cable disconnection)',
+    calibration: 'Factory certified · 24-month verification',
+  },
+  {
+    id: 'bom-ip65',
+    item: 'IP65 Weatherproof Enclosure + 24V SMPS + Surge Arrestor',
+    qty: '1 kit',
+    costInr: '₹3,200',
+    costNum: 3200,
+    purpose: 'Foundry/kiln dust, heat, and EMI shielding',
+    specRange: 'Polycarbonate UV-stabilized · 24V/2A DIN SMPS + SPD',
+    accuracy: '4 kV surge protection · EMI/RFI shielded gland',
+    protocol: 'PG11 sealed glands · Tamper-evident door latch',
+    rating: 'IP65 dust/water jet · UL94 V-0 flame retardant',
+    leadTime: '2–3 days (pre-wired DIN rail panel)',
+    calibration: 'Visual gasket & surge indicator check every 6 mo',
+  },
 ];
 
-export const DEPLOYMENT_PHASES = [
+export const DEPLOYMENT_PHASES: DeploymentPhaseSpec[] = [
   {
     phase: 'PHASE 01 · DAYS 1–15',
     title: 'Site Thermal & Utility Audit',
     detail: 'Map exhaust stacks, steam headers, ZLD outflow, and neighboring buyer load curves inside a 5 km cluster radius.',
+    owner: 'Thermal Process Engineer + Plant Utility Lead',
+    downtime: '0 hrs (Walkdown only)',
+    checklist: [
+      'Stack gas temperature, Nm³/hr flow, and fuel log baseline capture',
+      'Identify neighboring buyers within 5 km (cold-storage, dyeing, cement)',
+      'Confirm RS-485 read-only register availability & firewall rules',
+      'Size WHRB, VAM chiller, ORC, or ZLD exchange manifold CAPEX',
+    ],
+    deliverable: 'Signed Thermal Pinch Map & Indicative Payback Report',
   },
   {
     phase: 'PHASE 02 · DAYS 16–35',
     title: 'Non-Invasive Edge Tap Install',
     detail: 'Mount clamp-on ultrasonic flowmeters, PT1000 probes, and read-only RS-485 ESP32-S3 gateways with zero PLC shutdown.',
+    owner: 'Field Instrumentation Team + OT Security Officer',
+    downtime: '0 hrs (External clamp-on)',
+    checklist: [
+      'Mount split-core CT clamps & IP65 DIN enclosure outside heat zone',
+      'Strap ultrasonic transducers onto ZLD permeate / condensate headers',
+      'Verify optical RS-485 isolator blocks any Modbus write command',
+      'Confirm live TLS 1.3 MQTT heartbeat into SymbioGrid dashboard',
+    ],
+    deliverable: 'Commissioned Edge Node Certificate & Live Sensor Feed',
   },
   {
     phase: 'PHASE 03 · DAYS 36–60',
     title: 'Calibration & Automated Matching',
     detail: 'Validate live enthalpy/flow baselines against CEA v22.0 factors and publish verified surplus streams onto the exchange.',
+    owner: 'Sustainability Head + Data QA Engineer',
+    downtime: '0 hrs (Shadow validation)',
+    checklist: [
+      'Run 14-day cross-check vs utility electricity/fuel invoices',
+      'Calibrate ΔT anomaly alert thresholds (e.g. > +35 °C flue spike)',
+      'Publish verified surplus listings with live 0–100 match scoring',
+      'Shortlist top 2 neighboring plant tie-in partners & escrow terms',
+    ],
+    deliverable: 'Audited M&V Baseline & Matched Exchange Term Sheet',
   },
   {
     phase: 'PHASE 04 · DAYS 61–90',
     title: 'Contract Cut-Over & BRSR Issuance',
     detail: 'Activate cross-plant tie-in valves, enable real-time thermal anomaly alerts, and issue hash-chained CCTS carbon credits.',
+    owner: 'Plant Manager + Third-Party Verifier',
+    downtime: 'Planned window (2–4 hrs)',
+    checklist: [
+      'Execute valve cut-over checklist inside Live Ops hourly dispatch board',
+      'Sign digital symbiosis contract & lock buyer/seller meter readings',
+      'Mint first SHA-256 hash-chained CCTS / BRSR-P6 carbon credit block',
+      'Hand over operator training via 3D Twin & ASK SYMBIO guide',
+    ],
+    deliverable: 'Active Symbiosis Transfer & Exportable BRSR Core P6 PDF',
   },
 ];
 
-export const COMPLIANCE_STANDARDS = [
-  { name: 'CEA v22.0', tier: 'Grid Factor', tag: '0.675 kg CO₂/kWh' },
-  { name: 'BEE PAT', tier: 'Energy Efficiency', tag: '8.67 Mtoe Cycle I' },
-  { name: 'SEBI BRSR', tier: 'ESG Disclosure', tag: 'Core Principle 6' },
-  { name: 'CCTS INDIA', tier: 'Carbon Market', tag: 'Serialized Credits' },
-  { name: 'ISO 50001', tier: 'Energy Mgmt', tag: 'Continuous M&V' },
-  { name: 'IEC 62443', tier: 'OT Security', tag: 'Read-Only Edge Tap' },
+export const COMPLIANCE_STANDARDS: ComplianceStandardSpec[] = [
+  {
+    name: 'CEA v22.0',
+    tier: 'Grid Factor',
+    tag: '0.675 kg CO₂/kWh',
+    authority: 'Central Electricity Authority (Ministry of Power, India)',
+    verifiedMetric: '0.675 kg CO₂/kWh (Weighted Average FY 2025–26)',
+    summary: 'Official Indian national grid emission baseline used to quantify avoided Scope 2 greenhouse gas emissions from electricity saved or displaced by waste-heat recovery.',
+    symbioAutomation: 'Hard-coded into every Optimizer calculation, live KPI card, and exported BRSR PDF/CSV report.',
+    formulaNote: 'Avoided tCO₂e = (Recovered MWh × 0.675) + Direct Fuel Displacement (IPCC AR6)',
+  },
+  {
+    name: 'BEE PAT',
+    tier: 'Energy Efficiency',
+    tag: '8.67 Mtoe Cycle I',
+    authority: 'Bureau of Energy Efficiency (Perform, Achieve & Trade)',
+    verifiedMetric: '1 Mtoe ≈ 11,630 MWh · 1 ESCert = 1 toe saved',
+    summary: 'Mandatory energy-intensity trading mechanism for Designated Consumers across cement, steel, aluminium, textiles, pharma, and chemicals.',
+    symbioAutomation: 'Converts continuous recovered thermal GJ/yr directly into equivalent Mtoe and projected ESCert credit yields.',
+    formulaNote: 'ESCert Eq. (Mtoe) = Recovered Thermal Energy (GJ) ÷ 41.868',
+  },
+  {
+    name: 'SEBI BRSR',
+    tier: 'ESG Disclosure',
+    tag: 'Core Principle 6',
+    authority: 'Securities and Exchange Board of India (Top 1,000 Listed Entities)',
+    verifiedMetric: 'Scope 1, Scope 2, Energy Intensity & Water Reuse',
+    summary: 'Mandates quantitative environmental disclosures covering waste-heat recovery, ZLD reclaimed water percentage, and verifiable GHG abatement.',
+    symbioAutomation: 'Generates print-ready BRSR Core Principle 6 executive narratives and CSV audit trails straight from Optimizer & Ledger.',
+    formulaNote: 'Backed by timestamped meter snapshots & signed AES-256-GCM plant profiles',
+  },
+  {
+    name: 'CCTS INDIA',
+    tier: 'Carbon Market',
+    tag: 'Serialized Credits',
+    authority: 'Indian Carbon Credit Trading Scheme (MoEFCC / BEE)',
+    verifiedMetric: '₹1,200/tCO₂e (2026 baseline → ₹3,400/tCO₂e by 2036)',
+    summary: 'India’s national compliance & offset carbon market enabling verified industrial decarbonisation projects to issue tradable Carbon Credit Certificates (CCCs).',
+    symbioAutomation: 'Every signed symbiosis transfer mints a uniquely serialized credit block chained by SHA-256 to prevent double counting.',
+    formulaNote: 'Block Hash = SHA-256(prevHash | serialCode | tonnesCo2e | timestamp)',
+  },
+  {
+    name: 'ISO 50001',
+    tier: 'Energy Mgmt',
+    tag: 'Continuous M&V',
+    authority: 'International Organization for Standardization',
+    verifiedMetric: '24×7 EnPI tracking & automated thermal anomaly triage',
+    summary: 'Establishes continuous Measurement & Verification (M&V) Energy Performance Indicators (EnPIs) rather than static annual PDF audits.',
+    symbioAutomation: 'Streaming ESP32-S3 telemetry continuously tracks ΔT, kW, flow, and recovery efficiency % with real-time spike alerts.',
+    formulaNote: 'EnPI = (Recovered MWth ÷ Baseline Thermal Load MWth) × 100%',
+  },
+  {
+    name: 'IEC 62443',
+    tier: 'OT Security',
+    tag: 'Read-Only Edge Tap',
+    authority: 'Industrial Automation & Control Systems Cybersecurity',
+    verifiedMetric: 'Zero PLC write-back · TLS 1.3 · AES-256-GCM',
+    summary: 'Defense-in-depth framework protecting brownfield factory PLCs, SCADA buses, and boilers from unauthorized remote commands or cyber tampering.',
+    symbioAutomation: 'Hardware optical isolation + Modbus Function 03/04 read-only polling + zero-preview OTP + immutable Security Audit Log.',
+    formulaNote: 'Control Path = Unidirectional (Plant → Cloud ONLY; zero write registers exposed)',
+  },
 ];
+
