@@ -42,6 +42,7 @@ export interface StoredOtpChallenge {
   otpEncrypted?: EncryptedPayload;
   dispatchTokenHash?: string;
   launchedChannels?: Array<'whatsapp' | 'sms'>;
+  launchCounts?: { whatsapp: number; sms: number };
   gatewayDelivered?: Array<'whatsapp' | 'sms'>;
   expiresAt: number;
   resendAvailableAt: number;

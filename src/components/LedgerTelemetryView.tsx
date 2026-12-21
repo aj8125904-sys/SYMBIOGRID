@@ -16,6 +16,7 @@ import { buildLedgerCsv, mapTempToHeatmapHex } from '../lib/symbiosisEngine';
 import type { CarbonCreditEntry, SensorAlert, TelemetryReading } from '../lib/types';
 
 interface LedgerTelemetryViewProps {
+  sessionToken?: string | null;
   onTelemetryUpdate?: (readings: TelemetryReading[]) => void;
   onRefreshSummary?: () => Promise<void>;
 }
@@ -42,6 +43,7 @@ function MiniSparkline({ values, color }: { values: number[]; color: string }) {
 }
 
 export function LedgerTelemetryView({
+  sessionToken,
   onTelemetryUpdate,
   onRefreshSummary,
 }: LedgerTelemetryViewProps) {
@@ -111,6 +113,7 @@ export function LedgerTelemetryView({
   useEffect(() => {
     if (!streaming) return;
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setTick((prev) => {
         const next = prev + 1;
         void loadTelemetry(next, spikeNode);
@@ -158,12 +161,12 @@ export function LedgerTelemetryView({
     setRetiringId(creditId);
     setLedgerMessage(null);
     try {
-      const token = localStorage.getItem('symbio_token');
       const resp = await fetch('/api/ledger/retire', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
         },
         body: JSON.stringify({ creditId }),
       });

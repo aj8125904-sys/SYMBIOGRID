@@ -12,7 +12,7 @@ export function ThermalLoader({ onComplete }: ThermalLoaderProps) {
 
   useEffect(() => {
     const start = performance.now();
-    const duration = 2200;
+    const duration = 850;
     let rafId = 0;
 
     const step = (now: number) => {
@@ -23,7 +23,7 @@ export function ThermalLoader({ onComplete }: ThermalLoaderProps) {
       if (pct < 100) {
         rafId = requestAnimationFrame(step);
       } else {
-        window.setTimeout(onComplete, 260);
+        window.setTimeout(onComplete, 120);
       }
     };
     rafId = requestAnimationFrame(step);

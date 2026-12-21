@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -38,6 +38,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: UserProfile | null;
+  sessionToken?: string | null;
   onAuthSuccess: (user: UserProfile, token?: string) => void;
   onLogout: () => void;
   onNotify?: (text: string, tone?: 'success' | 'info' | 'error') => void;
@@ -47,6 +48,7 @@ export function AuthModal({
   isOpen,
   onClose,
   user,
+  sessionToken,
   onAuthSuccess,
   onLogout,
   onNotify,
@@ -72,6 +74,14 @@ export function AuthModal({
   const [auditLoading, setAuditLoading] = useState(false);
   const [launchedChannels, setLaunchedChannels] = useState<Array<'whatsapp' | 'sms'>>([]);
   const [resendLeftSec, setResendLeftSec] = useState(0);
+  const [launchingChannel, setLaunchingChannel] = useState<'whatsapp' | 'sms' | null>(null);
+  // Strictly in-memory native scheme URLs (whatsapp://send & sms:) — never saved
+  // to localStorage/sessionStorage, never copied to clipboard, never rendered in UI.
+  const nativeLaunchRef = useRef<{ whatsappUrl?: string; smsUrl?: string }>({});
+
+  const clearNativeLaunchUrls = () => {
+    nativeLaunchRef.current = {};
+  };
 
   const loadAuditLogs = async () => {
     setAuditLoading(true);
@@ -108,6 +118,15 @@ export function AuthModal({
     return () => window.clearInterval(id);
   }, [challenge]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      clearNativeLaunchUrls();
+    }
+    return () => {
+      clearNativeLaunchUrls();
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const filteredAuditLogs =
@@ -132,10 +151,30 @@ export function AuthModal({
     onNotify?.(`Exported ${filteredAuditLogs.length} audit events to CSV.`, 'success');
   };
 
+  const fetchNativeLaunchUrls = async (challengeId: string, dispatchToken: string) => {
+    try {
+      const resp = await fetch('/api/auth/launch-target', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeId, dispatchToken }),
+      });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as { whatsappUrl?: string; smsUrl?: string };
+      nativeLaunchRef.current = {
+        whatsappUrl: data.whatsappUrl,
+        smsUrl: data.smsUrl,
+      };
+      return nativeLaunchRef.current;
+    } catch {
+      return null;
+    }
+  };
+
   const requestNewChallenge = async () => {
     setError(null);
     setLoading(true);
     setLaunchedChannels([]);
+    clearNativeLaunchUrls();
     try {
       const resp = await fetch('/api/auth/request-otp', {
         method: 'POST',
@@ -147,9 +186,13 @@ export function AuthModal({
         setError(data.error || 'Could not generate OTP challenge.');
         return;
       }
-      setChallenge(data as OtpChallengeResponse);
+      const nextChallenge = data as OtpChallengeResponse;
+      setChallenge(nextChallenge);
       setStep('verify');
       setOtpInput('');
+      // Prefetch native app deep links into memory so button taps launch synchronously
+      // inside the browser user gesture (prevents Android/ColorOS/iOS blocking).
+      void fetchNativeLaunchUrls(nextChallenge.challengeId, nextChallenge.dispatchToken);
       onNotify?.(
         data.deliveryMode === 'gateway'
           ? 'Verification code sent to your phone.'
@@ -168,15 +211,75 @@ export function AuthModal({
     await requestNewChallenge();
   };
 
-  const markChannelLaunched = (channel: 'whatsapp' | 'sms') => {
-    setSelectedChannel(channel);
-    if (!challenge?.gatewayDelivered.includes(channel)) {
-      setLaunchedChannels((prev) => (prev.includes(channel) ? prev : [...prev, channel]));
+  const isMobileUa =
+    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const isInIframe = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
     }
-    onNotify?.(
-      `Opening ${channel === 'whatsapp' ? 'WhatsApp' : 'Messages'}...`,
-      'info'
-    );
+  })();
+  const directAppUrl = typeof window !== 'undefined' ? window.location.href : '';
+
+  const triggerNativeUri = (uri: string) => {
+    if (isMobileUa) {
+      if (isInIframe) {
+        try {
+          if (window.top) {
+            window.top.location.href = uri;
+            return;
+          }
+        } catch {
+          // Cross-origin preview iframe forbids window.top assignment; fall through.
+        }
+      }
+      window.location.href = uri;
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = uri;
+    anchor.rel = 'noreferrer';
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  };
+
+  const handleOpenNativeApp = async (channel: 'whatsapp' | 'sms') => {
+    if (!challenge) return;
+    setError(null);
+    const cached =
+      channel === 'whatsapp'
+        ? nativeLaunchRef.current.whatsappUrl
+        : nativeLaunchRef.current.smsUrl;
+
+    if (cached) {
+      triggerNativeUri(cached);
+      window.setTimeout(() => {
+        setSelectedChannel(channel);
+        setLaunchedChannels((prev) => (prev.includes(channel) ? prev : [...prev, channel]));
+        onNotify?.(`Opening ${channel === 'whatsapp' ? 'WhatsApp' : 'Messages'}...`, 'info');
+      }, 150);
+      return;
+    }
+
+    setLaunchingChannel(channel);
+    try {
+      const resolved = await fetchNativeLaunchUrls(challenge.challengeId, challenge.dispatchToken);
+      const uri = channel === 'whatsapp' ? resolved?.whatsappUrl : resolved?.smsUrl;
+      if (!uri) {
+        setError('Could not prepare app link. Please request a new code.');
+        return;
+      }
+      triggerNativeUri(uri);
+      setSelectedChannel(channel);
+      setLaunchedChannels((prev) => (prev.includes(channel) ? prev : [...prev, channel]));
+      onNotify?.(`Opening ${channel === 'whatsapp' ? 'WhatsApp' : 'Messages'}...`, 'info');
+    } finally {
+      setLaunchingChannel(null);
+    }
   };
 
   const handleVerifyOtp = async (e: FormEvent) => {
@@ -201,6 +304,7 @@ export function AuthModal({
       }
       onAuthSuccess(data.user as UserProfile, data.token as string);
       onNotify?.(`Signed in via ${selectedChannel === 'whatsapp' ? 'WhatsApp' : 'SMS'} OTP.`, 'success');
+      clearNativeLaunchUrls();
       setStep('phone');
       setChallenge(null);
       setOtpInput('');
@@ -256,12 +360,12 @@ export function AuthModal({
         return;
       }
 
-      const token = localStorage.getItem('symbio_token');
       const resp = await fetch('/api/auth/profile', {
         method: 'PUT',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
         },
         body: JSON.stringify({ name, plantName, cluster, role }),
       });
@@ -272,9 +376,9 @@ export function AuthModal({
       }
       onAuthSuccess(data.user as UserProfile);
       setProfileSaved(true);
-      onNotify?.('Encrypted profile saved on server.', 'success');
+      onNotify?.('Profile saved.', 'success');
     } catch {
-      setError('Network error updating encrypted profile.');
+      setError('Network error saving profile.');
     } finally {
       setLoading(false);
     }
@@ -282,14 +386,14 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#120B38]/90 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#120B38]/90 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-[#1A104F] border-4 border-[#F8CA48] text-[#FFF8E7] mood-comic-card">
+      <div className="relative w-full max-w-lg max-h-[85dvh] sm:max-h-[92vh] flex flex-col overflow-hidden rounded-3xl bg-[#1A104F] border-4 border-[#F8CA48] text-[#FFF8E7] mood-comic-card">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-[#7B141A] border-b-2 border-[#F8CA48]">
+        <div className="shrink-0 flex items-center justify-between px-5 sm:px-6 py-3.5 sm:py-4 bg-[#7B141A] border-b-2 border-[#F8CA48]">
           <div>
             <h2 id="auth-modal-title" className="font-poster text-2xl text-[#F8CA48] tracking-wide">
               {user ? 'ACCOUNT & SECURITY' : 'SIGN IN / REGISTER'}
@@ -309,7 +413,7 @@ export function AuthModal({
         </div>
 
         {/* Sub-view Switcher */}
-        <div className="flex border-b border-[#F8CA48]/25 bg-[#120B38] px-6">
+        <div className="shrink-0 flex border-b border-[#F8CA48]/25 bg-[#120B38] px-5 sm:px-6">
           <button
             type="button"
             onClick={() => setModalView('auth')}
@@ -335,7 +439,7 @@ export function AuthModal({
           </button>
         </div>
 
-        <div className="p-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 pb-8">
           {modalView === 'audit' ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#120B38] border border-[#F8CA48]/35 px-3.5 py-2.5">
@@ -653,8 +757,8 @@ export function AuthModal({
                 </div>
               ) : (
                 challenge && (
-                  <div className="space-y-5">
-                    <div className="rounded-xl bg-[#120B38] border border-[#F8CA48]/35 p-4 space-y-1.5">
+                  <div className="space-y-3.5 sm:space-y-4">
+                    <div className="rounded-xl bg-[#120B38] border border-[#F8CA48]/35 p-3 sm:p-4 space-y-1">
                       <div className="flex items-center gap-2 text-sm font-bold text-[#FFF8E7]">
                         <Lock className="w-4 h-4 text-[#F8CA48]" />
                         Verify your number
@@ -672,77 +776,64 @@ export function AuthModal({
                       </p>
                     </div>
 
-                    {/* Hidden target frames keep this dialog open when launching native app schemes */}
-                    <iframe name="symbio-wa-launch-frame" title="WhatsApp app launch" className="hidden" />
-                    <iframe name="symbio-sms-launch-frame" title="Messages app launch" className="hidden" />
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <form
-                        method="POST"
-                        action="/api/auth/launch"
-                        target={
-                          typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-                            ? '_self'
-                            : 'symbio-wa-launch-frame'
-                        }
-                        onSubmit={() => markChannelLaunched('whatsapp')}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                      <button
+                        type="button"
+                        disabled={launchingChannel === 'whatsapp'}
+                        onClick={() => void handleOpenNativeApp('whatsapp')}
+                        className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors disabled:opacity-60 ${
+                          selectedChannel === 'whatsapp'
+                            ? 'bg-[#D2F27D] text-[#120B38] border-[#120B38]'
+                            : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40 hover:border-[#F8CA48]'
+                        }`}
                       >
-                        <input type="hidden" name="challengeId" value={challenge.challengeId} />
-                        <input type="hidden" name="dispatchToken" value={challenge.dispatchToken} />
-                        <input type="hidden" name="channel" value="whatsapp" />
-                        <button
-                          type="submit"
-                          disabled={
-                            !challenge.gatewayDelivered.includes('whatsapp') &&
-                            launchedChannels.includes('whatsapp')
-                          }
-                          className={`w-full flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors disabled:opacity-55 ${
-                            selectedChannel === 'whatsapp'
-                              ? 'bg-[#D2F27D] text-[#120B38] border-[#120B38]'
-                              : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40 hover:border-[#F8CA48]'
-                          }`}
-                        >
-                          <MessageCircle className="w-4 h-4 shrink-0" />
-                          <span>
-                            {launchedChannels.includes('whatsapp') ? 'WhatsApp Opened' : 'Open WhatsApp'}
-                          </span>
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        </button>
-                      </form>
+                        <MessageCircle className="w-4 h-4 shrink-0" />
+                        <span>
+                          {launchingChannel === 'whatsapp'
+                            ? 'Opening WhatsApp...'
+                            : launchedChannels.includes('whatsapp')
+                              ? 'Open WhatsApp again'
+                              : 'Open WhatsApp'}
+                        </span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      </button>
 
-                      <form
-                        method="POST"
-                        action="/api/auth/launch"
-                        target={
-                          typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-                            ? '_self'
-                            : 'symbio-sms-launch-frame'
-                        }
-                        onSubmit={() => markChannelLaunched('sms')}
+                      <button
+                        type="button"
+                        disabled={launchingChannel === 'sms'}
+                        onClick={() => void handleOpenNativeApp('sms')}
+                        className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors disabled:opacity-60 ${
+                          selectedChannel === 'sms'
+                            ? 'bg-[#CBA7F5] text-[#120B38] border-[#120B38]'
+                            : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40 hover:border-[#F8CA48]'
+                        }`}
                       >
-                        <input type="hidden" name="challengeId" value={challenge.challengeId} />
-                        <input type="hidden" name="dispatchToken" value={challenge.dispatchToken} />
-                        <input type="hidden" name="channel" value="sms" />
-                        <button
-                          type="submit"
-                          disabled={
-                            !challenge.gatewayDelivered.includes('sms') &&
-                            launchedChannels.includes('sms')
-                          }
-                          className={`w-full flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors disabled:opacity-55 ${
-                            selectedChannel === 'sms'
-                              ? 'bg-[#CBA7F5] text-[#120B38] border-[#120B38]'
-                              : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40 hover:border-[#F8CA48]'
-                          }`}
-                        >
-                          <MessageSquare className="w-4 h-4 shrink-0" />
-                          <span>
-                            {launchedChannels.includes('sms') ? 'Messages Opened' : 'Open Messages'}
-                          </span>
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        </button>
-                      </form>
+                        <MessageSquare className="w-4 h-4 shrink-0" />
+                        <span>
+                          {launchingChannel === 'sms'
+                            ? 'Opening Messages...'
+                            : launchedChannels.includes('sms')
+                              ? 'Open Messages again'
+                              : 'Open Messages'}
+                        </span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      </button>
                     </div>
+
+                    {isInIframe && directAppUrl && (
+                      <div className="rounded-xl bg-[#120B38]/80 border border-[#F8CA48]/25 px-3.5 py-2.5 text-[11px] text-[#FDE9B6]/85 leading-relaxed flex flex-wrap items-center justify-between gap-2">
+                        <span>Running inside preview. If apps don&apos;t switch automatically, open SymbioGrid in your phone browser.</span>
+                        <a
+                          href={directAppUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-extrabold text-[#F8CA48] hover:underline whitespace-nowrap"
+                        >
+                          Open in browser
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between text-[11px] text-[#FDE9B6]/75">
                       <span>Didn&apos;t receive a code?</span>
@@ -756,13 +847,13 @@ export function AuthModal({
                       </button>
                     </div>
 
-                    <form onSubmit={handleVerifyOtp} className="space-y-4 pt-2 border-t border-[#F8CA48]/20">
+                    <form onSubmit={handleVerifyOtp} className="space-y-3 pt-2 border-t border-[#F8CA48]/20">
                       <div>
-                        <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
                           <label htmlFor="otp-verify-input" className="text-xs font-bold text-[#FDE9B6]">
-                            Enter 6-digit OTP from WhatsApp / SMS
+                            Enter 6-digit OTP
                           </label>
-                          <span className="text-xs text-[#F8CA48]">Expires in 5 min</span>
+                          <span className="text-xs font-semibold text-[#F8CA48] whitespace-nowrap">Expires in 5 min</span>
                         </div>
                         <input
                           id="otp-verify-input"
@@ -774,7 +865,7 @@ export function AuthModal({
                           placeholder="••••••"
                           value={otpInput}
                           onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          className="w-full rounded-xl bg-[#120B38] border-2 border-[#F8CA48]/60 px-4 py-3 text-center text-2xl font-mono tracking-[0.45em] text-[#FFF8E7] placeholder:text-[#FDE9B6]/30 focus:border-[#F8CA48] focus:outline-none tabular-nums"
+                          className="w-full rounded-xl bg-[#120B38] border-2 border-[#F8CA48]/60 px-4 py-2.5 text-center text-2xl font-mono tracking-[0.45em] text-[#FFF8E7] placeholder:text-[#FDE9B6]/30 focus:border-[#F8CA48] focus:outline-none tabular-nums"
                         />
                       </div>
 
@@ -782,6 +873,7 @@ export function AuthModal({
                         <button
                           type="button"
                           onClick={() => {
+                            clearNativeLaunchUrls();
                             setStep('phone');
                             setChallenge(null);
                             setError(null);

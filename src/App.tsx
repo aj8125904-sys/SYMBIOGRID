@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useScroll, useSpring } from 'framer-motion';
 import {
   ArrowRight,
@@ -12,14 +12,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { AskSymbioBot } from './components/AskSymbioBot';
-import { AuthModal } from './components/AuthModal';
-import { BlueprintView } from './components/BlueprintView';
 import { CoachmarkTips } from './components/CoachmarkTips';
-import { DigitalTwinScene } from './components/DigitalTwinScene';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ExchangeView } from './components/ExchangeView';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
 import {
   auth,
   firebaseUserToProfile,
@@ -27,17 +21,58 @@ import {
   syncGoogleProfileToFirestore,
 } from './lib/firebase';
 import { JUDGE_TOUR_STEPS, JudgeTourOverlay } from './components/JudgeTourOverlay';
-import { LedgerTelemetryView } from './components/LedgerTelemetryView';
-import { type AppRouteKey, MoodMenuOverlay } from './components/MoodMenuOverlay';
-import { OptimizerView } from './components/OptimizerView';
+import type { AppRouteKey } from './components/MoodMenuOverlay';
 import { ResilientImage } from './components/ResilientImage';
-import { ScheduleView } from './components/ScheduleView';
-import { ThemesPortalView } from './components/ThemesPortalView';
 import { ThermalLoader } from './components/ThermalLoader';
 import { ToastBanner, type ToastMessage } from './components/ToastBanner';
 import { formatInrLakhs } from './lib/emissions';
 import { UI_COPY } from './lib/i18n';
 import { IMG_ASSETS } from './lib/twinData';
+
+const AskSymbioBot = lazy(() =>
+  import('./components/AskSymbioBot').then((m) => ({ default: m.AskSymbioBot }))
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const BlueprintView = lazy(() =>
+  import('./components/BlueprintView').then((m) => ({ default: m.BlueprintView }))
+);
+const DigitalTwinScene = lazy(() =>
+  import('./components/DigitalTwinScene').then((m) => ({ default: m.DigitalTwinScene }))
+);
+const ExchangeView = lazy(() =>
+  import('./components/ExchangeView').then((m) => ({ default: m.ExchangeView }))
+);
+const GlobalSearchModal = lazy(() =>
+  import('./components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal }))
+);
+const LedgerTelemetryView = lazy(() =>
+  import('./components/LedgerTelemetryView').then((m) => ({ default: m.LedgerTelemetryView }))
+);
+const MoodMenuOverlay = lazy(() =>
+  import('./components/MoodMenuOverlay').then((m) => ({ default: m.MoodMenuOverlay }))
+);
+const OptimizerView = lazy(() =>
+  import('./components/OptimizerView').then((m) => ({ default: m.OptimizerView }))
+);
+const ScheduleView = lazy(() =>
+  import('./components/ScheduleView').then((m) => ({ default: m.ScheduleView }))
+);
+const ThemesPortalView = lazy(() =>
+  import('./components/ThemesPortalView').then((m) => ({ default: m.ThemesPortalView }))
+);
+
+function ViewFallback({ label = 'Loading view...' }: { label?: string }) {
+  return (
+    <div className="min-h-[320px] flex flex-col items-center justify-center gap-3 text-[#FDE9B6]">
+      <div className="w-9 h-9 rounded-full border-3 border-[#F8CA48]/30 border-t-[#F8CA48] animate-spin" />
+      <span className="text-xs font-extrabold uppercase tracking-widest text-[#F8CA48]">
+        {label}
+      </span>
+    </div>
+  );
+}
 import type {
   DashboardSummary,
   ExchangeContract,
@@ -77,6 +112,7 @@ export default function App() {
   }, []);
 
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary>({
     totalListings: 6,
     activeContracts: 2,
@@ -105,9 +141,9 @@ export default function App() {
     { key: 'ledger', label: 'LEDGER' },
   ];
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (tokenOverride?: string | null) => {
     try {
-      const token = localStorage.getItem('symbio_token');
+      const activeToken = tokenOverride !== undefined ? tokenOverride : sessionToken;
       const [sumRes, lstRes, ctrRes, schRes, telRes, meRes] = await Promise.all([
         fetch('/api/summary'),
         fetch('/api/listings'),
@@ -115,7 +151,8 @@ export default function App() {
         fetch('/api/schedule'),
         fetch('/api/telemetry?tick=1'),
         fetch('/api/auth/me', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'same-origin',
+          headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
         }),
       ]);
 
@@ -143,11 +180,17 @@ export default function App() {
     } catch {
       // Transient error handled gracefully
     }
-  }, []);
+  }, [sessionToken]);
 
   useEffect(() => {
+    try {
+      localStorage.removeItem('symbio_token');
+    } catch {
+      // Ignore storage access errors
+    }
     void loadData();
-  }, [loadData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
@@ -175,19 +218,20 @@ export default function App() {
   }, [stage]);
 
   const handleAuthSuccess = (profile: UserProfile, token?: string) => {
-    if (token) {
-      localStorage.setItem('symbio_token', token);
+    const nextToken = token !== undefined ? token : sessionToken;
+    if (token !== undefined) {
+      setSessionToken(token || null);
     }
     setUser(profile);
-    void loadData();
+    void loadData(nextToken);
   };
 
   const handleLogout = async () => {
     await Promise.allSettled([
-      fetch('/api/auth/logout', { method: 'POST' }),
+      fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }),
       signOutFirebase(),
     ]);
-    localStorage.removeItem('symbio_token');
+    setSessionToken(null);
     setUser(null);
     setAuthModalOpen(false);
     notify('Signed out of SymbioGrid.', 'info');
@@ -202,14 +246,14 @@ export default function App() {
     if (key === 'exchange') setExchangeCategory('All');
     setActiveTab(key);
     setMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const startJudgeTour = () => {
     setTipIndex(null);
     setTourStep(0);
     setActiveTab(JUDGE_TOUR_STEPS[0].tab);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleTourStepChange = (nextIdx: number) => {
@@ -217,7 +261,7 @@ export default function App() {
     const nextStep = JUDGE_TOUR_STEPS[nextIdx];
     if (nextStep) {
       setActiveTab(nextStep.tab);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
 
@@ -228,25 +272,27 @@ export default function App() {
   if (stage === 'intro') {
     return (
       <div className="fixed inset-0 w-screen h-screen overflow-hidden bg-[#1A104F]">
-        <DigitalTwinScene
-          mode="intro"
-          contracts={contracts}
-          telemetry={telemetry}
-          onEnterWorkspace={() => setStage('app')}
-          onOpenAuth={() => {
-            setStage('app');
-            setAuthModalOpen(true);
-          }}
-          onQuickNavigate={(tab) => {
-            setActiveTab(tab);
-            setStage('app');
-          }}
-          onOpenTips={() => {
-            setStage('app');
-            setTipIndex(0);
-          }}
-          className="w-full h-full"
-        />
+        <Suspense fallback={<ViewFallback label="Loading 3D corridor..." />}>
+          <DigitalTwinScene
+            mode="intro"
+            contracts={contracts}
+            telemetry={telemetry}
+            onEnterWorkspace={() => setStage('app')}
+            onOpenAuth={() => {
+              setStage('app');
+              setAuthModalOpen(true);
+            }}
+            onQuickNavigate={(tab) => {
+              setActiveTab(tab);
+              setStage('app');
+            }}
+            onOpenTips={() => {
+              setStage('app');
+              setTipIndex(0);
+            }}
+            className="w-full h-full"
+          />
+        </Suspense>
       </div>
     );
   }
@@ -372,27 +418,29 @@ export default function App() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.22 }}
+                transition={{ duration: 0.14 }}
                 className="h-[calc(100vh-4rem)] min-h-[560px] w-full"
               >
-                <DigitalTwinScene
-                  mode="twin"
-                  contracts={contracts}
-                  telemetry={telemetry}
-                  onSelectStreamForExchange={jumpToExchangeCategory}
-                  onOpenAuth={() => setAuthModalOpen(true)}
-                  onQuickNavigate={(tab) => navigateTab(tab)}
-                  onOpenTips={() => setTipIndex(0)}
-                  className="w-full h-full"
-                />
+                <Suspense fallback={<ViewFallback label="Loading 3D corridor..." />}>
+                  <DigitalTwinScene
+                    mode="twin"
+                    contracts={contracts}
+                    telemetry={telemetry}
+                    onSelectStreamForExchange={jumpToExchangeCategory}
+                    onOpenAuth={() => setAuthModalOpen(true)}
+                    onQuickNavigate={(tab) => navigateTab(tab)}
+                    onOpenTips={() => setTipIndex(0)}
+                    className="w-full h-full"
+                  />
+                </Suspense>
               </motion.div>
             ) : (
               <motion.div
                 key={activeTab}
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
                 className="mx-auto max-w-[1360px] px-4 md:px-7 py-8 md:py-11"
               >
                 {activeTab === 'overview' && (
@@ -590,7 +638,7 @@ export default function App() {
                       </button>
                     </section>
 
-                    {/* Hardware Kit + Zero-Preview Encrypted Auth Split Row */}
+                    {/* Hardware Kit + Account Split Row */}
                     <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="rounded-3xl bg-[#120B38] border-3 border-[#F8CA48]/70 p-6 sm:p-7 flex flex-col justify-between gap-5 mood-comic-card">
                         <div>
@@ -633,39 +681,45 @@ export default function App() {
                   </div>
                 )}
 
-                {activeTab === 'schedule' && (
-                  <ScheduleView events={schedule} onRefresh={loadData} />
+                {activeTab !== 'overview' && (
+                  <Suspense fallback={<ViewFallback />}>
+                    {activeTab === 'schedule' && (
+                      <ScheduleView events={schedule} onRefresh={loadData} />
+                    )}
+
+                    {activeTab === 'exchange' && (
+                      <ExchangeView
+                        listings={listings}
+                        contracts={contracts}
+                        initialCategory={exchangeCategory}
+                        user={user}
+                        sessionToken={sessionToken}
+                        onRefresh={loadData}
+                        onNotify={notify}
+                      />
+                    )}
+
+                    {activeTab === 'themes' && (
+                      <ThemesPortalView onJumpToTab={(tab) => navigateTab(tab)} />
+                    )}
+
+                    {activeTab === 'optimizer' && (
+                      <OptimizerView user={user} listings={listings} contracts={contracts} />
+                    )}
+
+                    {activeTab === 'ledger' && (
+                      <LedgerTelemetryView
+                        sessionToken={sessionToken}
+                        onTelemetryUpdate={setTelemetry}
+                        onRefreshSummary={loadData}
+                      />
+                    )}
+
+                    {activeTab === 'blueprint' && <BlueprintView focusSection="kit" onNotify={notify} />}
+
+                    {activeTab === 'contact' && <BlueprintView focusSection="contact" onNotify={notify} />}
+                  </Suspense>
                 )}
-
-                {activeTab === 'exchange' && (
-                  <ExchangeView
-                    listings={listings}
-                    contracts={contracts}
-                    initialCategory={exchangeCategory}
-                    user={user}
-                    onRefresh={loadData}
-                    onNotify={notify}
-                  />
-                )}
-
-                {activeTab === 'themes' && (
-                  <ThemesPortalView onJumpToTab={(tab) => navigateTab(tab)} />
-                )}
-
-                {activeTab === 'optimizer' && (
-                  <OptimizerView user={user} listings={listings} contracts={contracts} />
-                )}
-
-                {activeTab === 'ledger' && (
-                  <LedgerTelemetryView
-                    onTelemetryUpdate={setTelemetry}
-                    onRefreshSummary={loadData}
-                  />
-                )}
-
-                {activeTab === 'blueprint' && <BlueprintView focusSection="kit" onNotify={notify} />}
-
-                {activeTab === 'contact' && <BlueprintView focusSection="contact" onNotify={notify} />}
               </motion.div>
             )}
           </AnimatePresence>
@@ -698,15 +752,19 @@ export default function App() {
           </footer>
         )}
 
-        <MoodMenuOverlay
-          isOpen={menuOpen}
-          activeTab={activeTab}
-          onSelect={navigateTab}
-          onClose={() => setMenuOpen(false)}
-          onOpenAuth={() => setAuthModalOpen(true)}
-          onReplayIntro={() => setStage('intro')}
-          isSignedIn={Boolean(user)}
-        />
+        {menuOpen && (
+          <Suspense fallback={null}>
+            <MoodMenuOverlay
+              isOpen={menuOpen}
+              activeTab={activeTab}
+              onSelect={navigateTab}
+              onClose={() => setMenuOpen(false)}
+              onOpenAuth={() => setAuthModalOpen(true)}
+              onReplayIntro={() => setStage('intro')}
+              isSignedIn={Boolean(user)}
+            />
+          </Suspense>
+        )}
 
         <CoachmarkTips
           tipIndex={menuOpen || authModalOpen ? null : tipIndex}
@@ -714,14 +772,19 @@ export default function App() {
           onSkip={() => setTipIndex(null)}
         />
 
-        <AuthModal
-          isOpen={authModalOpen}
-          onClose={() => setAuthModalOpen(false)}
-          user={user}
-          onAuthSuccess={handleAuthSuccess}
-          onLogout={handleLogout}
-          onNotify={notify}
-        />
+        {authModalOpen && (
+          <Suspense fallback={null}>
+            <AuthModal
+              isOpen={authModalOpen}
+              onClose={() => setAuthModalOpen(false)}
+              user={user}
+              sessionToken={sessionToken}
+              onAuthSuccess={handleAuthSuccess}
+              onLogout={handleLogout}
+              onNotify={notify}
+            />
+          </Suspense>
+        )}
 
         {tourStep !== null && (
           <JudgeTourOverlay
@@ -731,15 +794,23 @@ export default function App() {
           />
         )}
 
-        <GlobalSearchModal
-          isOpen={searchOpen}
-          onClose={() => setSearchOpen(false)}
-          onNavigate={(tab) => navigateTab(tab)}
-        />
+        {searchOpen && (
+          <Suspense fallback={null}>
+            <GlobalSearchModal
+              isOpen={searchOpen}
+              onClose={() => setSearchOpen(false)}
+              onNavigate={(tab) => navigateTab(tab)}
+            />
+          </Suspense>
+        )}
 
         <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
-        {activeTab !== 'twin' && tourStep === null && !menuOpen && !authModalOpen && !searchOpen && <AskSymbioBot />}
+        {activeTab !== 'twin' && tourStep === null && !menuOpen && !authModalOpen && !searchOpen && (
+          <Suspense fallback={null}>
+            <AskSymbioBot />
+          </Suspense>
+        )}
       </div>
     </MotionConfig>
     </ErrorBoundary>

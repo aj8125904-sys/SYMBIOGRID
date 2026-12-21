@@ -59,12 +59,15 @@ test('Clean chat link builder never leaks OTP digits or query params in browser 
 
 test('Server-only native launch URL targets exact WhatsApp and SMS app schemes', () => {
   const wa = buildNativeLaunchUrl('whatsapp', '919820451230', '+919820451230', '482910');
-  const sms = buildNativeLaunchUrl('sms', '919820451230', '+919820451230', '482910');
+  const smsAndroid = buildNativeLaunchUrl('sms', '919820451230', '+919820451230', '482910', 'Android');
+  const smsIos = buildNativeLaunchUrl('sms', '919820451230', '+919820451230', '482910', 'iPhone');
   assert.ok(wa.startsWith('whatsapp://send?phone=919820451230&text='));
   assert.ok(!wa.includes('wa.me') && !wa.includes('api.whatsapp.com'));
-  assert.ok(sms.startsWith('sms:+919820451230?body='));
+  assert.ok(smsAndroid.startsWith('sms:+919820451230?body='));
+  assert.ok(smsIos.startsWith('sms:+919820451230&body='));
   assert.ok(decodeURIComponent(wa).includes('482910'));
-  assert.ok(decodeURIComponent(sms).includes('482910'));
+  assert.ok(decodeURIComponent(smsAndroid).includes('482910'));
+  assert.ok(decodeURIComponent(smsIos).includes('482910'));
 });
 
 test('Dispatch token SHA-256 verification rejects wrong tokens', () => {

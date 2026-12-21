@@ -162,13 +162,17 @@ export function buildNativeLaunchUrl(
   channel: 'whatsapp' | 'sms',
   digitsOnly: string,
   e164: string,
-  otp: string
+  otp: string,
+  userAgent = ''
 ): string {
   const safeDigits = digitsOnly.replace(/\D/g, '');
   const safeE164 = e164.replace(/[^\d+]/g, '');
   const encoded = encodeURIComponent(formatOtpMessage(otp));
-  return channel === 'whatsapp'
-    ? `whatsapp://send?phone=${safeDigits}&text=${encoded}`
-    : `sms:${safeE164}?body=${encoded}`;
+  if (channel === 'whatsapp') {
+    return `whatsapp://send?phone=${safeDigits}&text=${encoded}`;
+  }
+  const isIos = /iPhone|iPad|iPod/i.test(userAgent);
+  const sep = isIos ? '&' : '?';
+  return `sms:${safeE164}${sep}body=${encoded}`;
 }
 

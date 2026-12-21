@@ -45,6 +45,7 @@ interface ExchangeViewProps {
   contracts: ExchangeContract[];
   initialCategory?: 'All' | StreamCategory;
   user: UserProfile | null;
+  sessionToken?: string | null;
   onRefresh: () => Promise<void>;
   onNotify?: (text: string, tone?: 'success' | 'info' | 'error') => void;
 }
@@ -54,6 +55,7 @@ export function ExchangeView({
   contracts,
   initialCategory = 'All',
   user,
+  sessionToken,
   onRefresh,
   onNotify,
 }: ExchangeViewProps) {
@@ -209,12 +211,12 @@ export function ExchangeView({
     setSubmitting(true);
     setError(null);
     try {
-      const token = localStorage.getItem('symbio_token');
       const resp = await fetch('/api/contracts', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
         },
         body: JSON.stringify({
           listingId: matchTarget.id,

@@ -85,12 +85,22 @@ const transcribeRateBuckets = new Map<string, { count: number; resetAt: number }
 const ttsRateBuckets = new Map<string, { count: number; resetAt: number }>();
 const otpDispatchRateBuckets = new Map<string, { count: number; resetAt: number }>();
 
+const globalApiRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const otpRequestRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const otpVerifyRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
 function checkFixedRateLimit(
   buckets: Map<string, { count: number; resetAt: number }>,
   ip: string,
   maxPerMinute: number
 ): boolean {
   const now = Date.now();
+  if (buckets.size > 2000) {
+    for (const [key, entry] of buckets) {
+      if (now >= entry.resetAt) buckets.delete(key);
+    }
+    if (buckets.size > 4000) buckets.clear();
+  }
   const bucket = buckets.get(ip);
   if (!bucket || now >= bucket.resetAt) {
     buckets.set(ip, { count: 1, resetAt: now + 60_000 });
@@ -246,9 +256,41 @@ function imageForCategory(category: StreamCategory): string {
 
 async function createApp() {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Security headers compatible with embedded preview iframes, voice mic, and Google Sign-In popups.
+  app.use((req: Request, res: Response, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)'
+    );
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    if (req.secure || req.get('x-forwarded-proto') === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  app.use('/api', (req: Request, res: Response, next) => {
+    if (req.path === '/health') {
+      next();
+      return;
+    }
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').toString();
+    if (!checkFixedRateLimit(globalApiRateBuckets, clientIp, 180)) {
+      res.status(429).json({ error: 'Too many requests. Please slow down and try again.' });
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, service: 'SymbioGrid API', ceaBaseline: CEA_GRID_FACTOR_V22 });
   });
 
@@ -593,16 +635,30 @@ async function createApp() {
       return;
     }
 
+    const allowedDays = ['Dec 21', 'Dec 22', 'Dec 23', 'Dec 24'] as const;
+    const allowedCategories = ['Thermal Flow', 'ZLD Transfer', 'CEA Audit', 'Maintenance'] as const;
+    const safeDay = allowedDays.includes(body.day as (typeof allowedDays)[number])
+      ? (body.day as (typeof allowedDays)[number])
+      : 'Dec 21';
+    const safeCategory = allowedCategories.includes(
+      body.category as (typeof allowedCategories)[number]
+    )
+      ? (body.category as (typeof allowedCategories)[number])
+      : 'Thermal Flow';
+    const safeCluster: ClusterZone = ALL_CLUSTERS.includes(body.cluster as ClusterZone)
+      ? (body.cluster as ClusterZone)
+      : 'Pune-Chakan Auto Hub';
+
     const db = getDb();
     const event = {
       id: `sch-${crypto.randomBytes(4).toString('hex')}`,
-      day: body.day || 'Dec 21',
-      timeRange: String(body.timeRange || '10:00 – 11:30 IST').trim(),
-      title,
-      category: body.category || 'Thermal Flow',
-      location,
-      cluster: body.cluster || 'Pune-Chakan Auto Hub',
-      notes: String(body.notes || 'Scheduled via SymbioGrid dispatch console.').trim(),
+      day: safeDay,
+      timeRange: String(body.timeRange || '10:00 – 11:30 IST').trim().slice(0, 60),
+      title: title.slice(0, 140),
+      category: safeCategory,
+      location: location.slice(0, 120),
+      cluster: safeCluster,
+      notes: String(body.notes || 'Scheduled via SymbioGrid dispatch console.').trim().slice(0, 500),
     };
     db.schedule.unshift(event);
     saveDb(db);
@@ -610,9 +666,14 @@ async function createApp() {
   });
 
   // ---------------------------------------------------------------------------
-  // Zero-Preview Encrypted Unified WhatsApp + SMS OTP Authentication
+  // Encrypted Unified WhatsApp + SMS OTP Authentication
   // ---------------------------------------------------------------------------
   app.post('/api/auth/request-otp', async (req: Request, res: Response) => {
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').toString();
+    if (!checkFixedRateLimit(otpRequestRateBuckets, clientIp, 10)) {
+      res.status(429).json({ error: 'Too many OTP requests. Please wait a minute.' });
+      return;
+    }
     const body = req.body as {
       phone?: string;
       countryCode?: string;
@@ -680,6 +741,7 @@ async function createApp() {
       otpEncrypted,
       dispatchTokenHash,
       launchedChannels: [],
+      launchCounts: { whatsapp: 0, sms: 0 },
       gatewayDelivered,
       expiresAt,
       resendAvailableAt,
@@ -783,20 +845,34 @@ async function createApp() {
         return;
       }
 
+      const MAX_LAUNCHES_PER_CHANNEL = 3;
       challenge.launchedChannels = challenge.launchedChannels || [];
-      if (challenge.launchedChannels.includes(channel) || !challenge.otpEncrypted) {
-        res.status(410).type('text/plain').send('This app handoff link was already used. Request a new OTP if needed.');
+      challenge.launchCounts = challenge.launchCounts || {
+        whatsapp: challenge.launchedChannels.includes('whatsapp') ? 1 : 0,
+        sms: challenge.launchedChannels.includes('sms') ? 1 : 0,
+      };
+      if (challenge.launchCounts[channel] >= MAX_LAUNCHES_PER_CHANNEL || !challenge.otpEncrypted) {
+        res.status(410).type('text/plain').send('Launch limit reached for this code. Request a new OTP to try again.');
         return;
       }
 
       const otpPlain = decryptAtRest(challenge.otpEncrypted);
-      const targetUrl = buildNativeLaunchUrl(channel, digitsOnly, e164, otpPlain);
-      challenge.launchedChannels.push(channel);
+      const targetUrl = buildNativeLaunchUrl(
+        channel,
+        digitsOnly,
+        e164,
+        otpPlain,
+        req.get('user-agent') || ''
+      );
+      challenge.launchCounts[channel] += 1;
+      if (!challenge.launchedChannels.includes(channel)) {
+        challenge.launchedChannels.push(channel);
+      }
 
-      // Wipe encrypted OTP envelope once both WhatsApp & SMS apps have been launched.
+      // Wipe encrypted OTP envelope once both WhatsApp & SMS reach their launch cap.
       if (
-        challenge.launchedChannels.includes('whatsapp') &&
-        challenge.launchedChannels.includes('sms')
+        challenge.launchCounts.whatsapp >= MAX_LAUNCHES_PER_CHANNEL &&
+        challenge.launchCounts.sms >= MAX_LAUNCHES_PER_CHANNEL
       ) {
         challenge.otpEncrypted = undefined;
       }
@@ -815,7 +891,83 @@ async function createApp() {
     }
   });
 
+  // Token-protected native scheme resolver used strictly in-memory so mobile taps
+  // fire whatsapp://send and sms: synchronously inside the user gesture (bypassing
+  // ColorOS / Chrome / Safari POST->302 custom-scheme blocking without any web preview).
+  app.post('/api/auth/launch-target', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    if (!isSameOriginOrLocal(req)) {
+      res.status(403).json({ error: 'Cross-origin app handoff blocked.' });
+      return;
+    }
+
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').toString();
+    if (!checkFixedRateLimit(otpDispatchRateBuckets, clientIp, 30)) {
+      res.status(429).json({ error: 'Too many requests. Please wait a minute.' });
+      return;
+    }
+
+    const body = req.body as { challengeId?: string; dispatchToken?: string };
+    const challengeId = String(body.challengeId || '').trim();
+    const dispatchToken = String(body.dispatchToken || '').trim();
+    if (!challengeId || !dispatchToken) {
+      res.status(400).json({ error: 'Missing verification challenge.' });
+      return;
+    }
+
+    const db = getDb();
+    const challenge = db.challenges.find((c) => c.challengeId === challengeId);
+    if (!challenge || challenge.consumed || !challenge.dispatchTokenHash) {
+      res.status(410).json({ error: 'OTP challenge expired or already used.' });
+      return;
+    }
+    if (Date.now() > challenge.expiresAt) {
+      challenge.consumed = true;
+      challenge.otpEncrypted = undefined;
+      challenge.dispatchTokenHash = undefined;
+      saveDb(db);
+      res.status(410).json({ error: 'OTP expired. Request a new code.' });
+      return;
+    }
+    if (!verifyDispatchTokenTimingSafe(dispatchToken, challenge.dispatchTokenHash)) {
+      res.status(403).json({ error: 'Unauthorized handoff token.' });
+      return;
+    }
+
+    try {
+      const e164 = decryptAtRest(challenge.phoneEncrypted);
+      const digitsOnly = e164.replace(/\D/g, '');
+      const { whatsappChatUrl, smsChatUrl } = buildCleanChatLinks(digitsOnly, e164);
+      const ua = req.get('user-agent') || '';
+
+      let whatsappUrl = whatsappChatUrl;
+      let smsUrl = smsChatUrl;
+      if (challenge.otpEncrypted) {
+        const otpPlain = decryptAtRest(challenge.otpEncrypted);
+        if (!challenge.gatewayDelivered?.includes('whatsapp')) {
+          whatsappUrl = buildNativeLaunchUrl('whatsapp', digitsOnly, e164, otpPlain, ua);
+        }
+        if (!challenge.gatewayDelivered?.includes('sms')) {
+          smsUrl = buildNativeLaunchUrl('sms', digitsOnly, e164, otpPlain, ua);
+        }
+      }
+
+      res.json({ whatsappUrl, smsUrl });
+    } catch {
+      res.status(500).json({ error: 'Could not prepare app link.' });
+    }
+  });
+
   app.post('/api/auth/verify-otp', (req: Request, res: Response) => {
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').toString();
+    if (!checkFixedRateLimit(otpVerifyRateBuckets, clientIp, 20)) {
+      res.status(429).json({ error: 'Too many verification attempts. Please wait a minute.' });
+      return;
+    }
     const body = req.body as {
       challengeId?: string;
       otp?: string;
@@ -940,6 +1092,10 @@ async function createApp() {
   });
 
   app.put('/api/auth/profile', (req: Request, res: Response) => {
+    if (!isSameOriginOrLocal(req)) {
+      res.status(403).json({ error: 'Cross-origin profile update blocked.' });
+      return;
+    }
     const user = getAuthenticatedUser(req);
     if (!user) {
       res.status(401).json({ error: 'Authentication required.' });
@@ -952,6 +1108,12 @@ async function createApp() {
       role: UserRole;
     }>;
 
+    const allowedRoles: UserRole[] = [
+      'Plant Manager',
+      'Sustainability Head',
+      'By-Product Buyer',
+      'Energy Auditor',
+    ];
     const db = getDb();
     const record = db.users.find((u) => u.id === user.id);
     if (!record) {
@@ -959,20 +1121,30 @@ async function createApp() {
       return;
     }
     if (body.name && body.name.trim().length >= 2) {
-      record.nameEncrypted = encryptAtRest(body.name.trim());
+      record.nameEncrypted = encryptAtRest(body.name.trim().slice(0, 120));
     }
     if (body.plantName && body.plantName.trim().length >= 2) {
-      record.plantNameEncrypted = encryptAtRest(body.plantName.trim());
+      record.plantNameEncrypted = encryptAtRest(body.plantName.trim().slice(0, 160));
     }
-    if (body.cluster) record.cluster = body.cluster;
-    if (body.role) record.role = body.role;
+    if (body.cluster && ALL_CLUSTERS.includes(body.cluster)) record.cluster = body.cluster;
+    if (body.role && allowedRoles.includes(body.role)) record.role = body.role;
     appendAuditLog(db, 'PROFILE_UPDATED', record.phoneMasked, 'Plant profile updated.', 'ok');
     saveDb(db);
     res.json({ user: toPublicProfile(record) });
   });
 
-  app.post('/api/auth/logout', (_req: Request, res: Response) => {
-    res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`);
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    if (!isSameOriginOrLocal(req)) {
+      res.status(403).json({ error: 'Cross-origin logout blocked.' });
+      return;
+    }
+    const isProd = process.env.NODE_ENV === 'production';
+    res.setHeader(
+      'Set-Cookie',
+      `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; ${
+        isProd ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax'
+      }`
+    );
     res.json({ ok: true });
   });
 
@@ -1571,6 +1743,20 @@ Return 3 concrete, actionable Indian industrial interventions (WHRB, Vapour Abso
     }
   });
 
+  // Safe error handler for malformed JSON or unexpected API exceptions (no stack leaks).
+  app.use((err: Error & { status?: number; type?: string }, req: Request, res: Response, next: express.NextFunction) => {
+    if (err.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Invalid JSON request payload.' });
+      return;
+    }
+    if (req.path.startsWith('/api/')) {
+      const status = typeof err.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+      res.status(status).json({ error: status === 413 ? 'Payload too large.' : 'Request could not be completed.' });
+      return;
+    }
+    next(err);
+  });
+
   // ---------------------------------------------------------------------------
   // Vite Middleware (dev) or Static Assets (production)
   // ---------------------------------------------------------------------------
@@ -1584,12 +1770,26 @@ Return 3 concrete, actionable Indian industrial interventions (WHRB, Vapour Abso
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    const assetsDir = path.join(distDir, 'assets');
     const srcAssetsDir = path.resolve(process.cwd(), 'src', 'assets');
-    if (fs.existsSync(srcAssetsDir)) {
-      app.use('/src/assets', express.static(srcAssetsDir));
+    if (fs.existsSync(assetsDir)) {
+      app.use('/assets', express.static(assetsDir, { maxAge: '1y', immutable: true, etag: true }));
     }
-    app.use(express.static(distDir));
+    if (fs.existsSync(srcAssetsDir)) {
+      app.use('/src/assets', express.static(srcAssetsDir, { maxAge: '7d', etag: true }));
+    }
+    app.use(
+      express.static(distDir, {
+        etag: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
