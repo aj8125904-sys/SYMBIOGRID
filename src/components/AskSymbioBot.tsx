@@ -122,6 +122,7 @@ export function AskSymbioBot() {
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [ttsLoadingId, setTtsLoadingId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMsg[]>(() => [createInitialMessage()]);
 
   // Voice capture states
@@ -141,6 +142,10 @@ export function AskSymbioBot() {
   const rafRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const autoStopTimerRef = useRef<number | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const ttsCacheRef = useRef<Map<string, string>>(new Map());
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const speechTimeoutRef = useRef<number | null>(null);
 
   const showNotice = (kind: 'ok' | 'err', text: string, ttlMs = 4500) => {
     setVoiceNotice({ kind, text });
@@ -173,9 +178,29 @@ export function AskSymbioBot() {
   };
 
   const stopSpeech = () => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
     }
+    if (speechTimeoutRef.current) {
+      window.clearTimeout(speechTimeoutRef.current);
+      speechTimeoutRef.current = null;
+    }
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.currentTime = 0;
+      audioElRef.current.onended = null;
+      audioElRef.current.onerror = null;
+      audioElRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browser speechSynthesis cancel errors
+      }
+    }
+    setTtsLoadingId(null);
     setSpeakingId(null);
   };
 
@@ -204,6 +229,8 @@ export function AskSymbioBot() {
     return () => {
       cleanupAudioHardware();
       stopSpeech();
+      ttsCacheRef.current.forEach((url) => URL.revokeObjectURL(url));
+      ttsCacheRef.current.clear();
       if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
     };
   }, []);
@@ -429,32 +456,153 @@ export function AskSymbioBot() {
   };
 
   const handleCopy = async (text: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(stripMarkdownForSpeech(text));
+    const clean = stripMarkdownForSpeech(text);
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(clean);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = clean;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
       setCopiedId(id);
-      window.setTimeout(() => setCopiedId(null), 1500);
-    } catch {
-      // Clipboard blocked
+      showNotice('ok', 'Copied answer to clipboard.', 2000);
+      window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1500);
+    } else {
+      showNotice('err', 'Copy was blocked by the browser. Select text manually.', 4000);
     }
   };
 
-  const handleSpeak = (text: string, id: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      showNotice('err', 'Audio read-aloud is not supported in this browser.', 4000);
-      return;
-    }
-    if (speakingId === id) {
+  const playCachedAudioUrl = async (url: string, id: string) => {
+    const audio = new Audio(url);
+    audioElRef.current = audio;
+    audio.onended = () => {
+      if (audioElRef.current === audio) {
+        audioElRef.current = null;
+      }
+      setSpeakingId((curr) => (curr === id ? null : curr));
+    };
+    audio.onerror = () => {
+      if (audioElRef.current === audio) {
+        audioElRef.current = null;
+      }
+      setSpeakingId((curr) => (curr === id ? null : curr));
+      showNotice('err', 'Audio playback failed in this browser.', 4000);
+    };
+    setSpeakingId(id);
+    await audio.play();
+  };
+
+  const tryBrowserSpeechFallback = (cleanText: string, id: string): boolean => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    if (voices.length === 0) return false;
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const preferred =
+      voices.find((v) => v.lang.toLowerCase().startsWith('en-in')) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
+      voices[0];
+    if (preferred) utterance.voice = preferred;
+    utterance.lang = preferred?.lang || 'en-IN';
+    utterance.rate = 1.0;
+    utterance.onend = () => setSpeakingId((curr) => (curr === id ? null : curr));
+    utterance.onerror = () => {
+      setSpeakingId((curr) => (curr === id ? null : curr));
+      showNotice('err', 'Browser audio readout could not start.', 4000);
+    };
+    setSpeakingId(id);
+    // Delay slightly after cancel() to avoid Chromium silently dropping the new utterance.
+    speechTimeoutRef.current = window.setTimeout(() => {
+      try {
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        setSpeakingId(null);
+      }
+    }, 120);
+    return true;
+  };
+
+  const handleSpeak = async (text: string, id: string) => {
+    if (speakingId === id || ttsLoadingId === id) {
       stopSpeech();
       return;
     }
     stopSpeech();
-    const utterance = new SpeechSynthesisUtterance(stripMarkdownForSpeech(text));
-    utterance.lang = 'en-IN';
-    utterance.rate = 1.02;
-    utterance.onend = () => setSpeakingId(null);
-    utterance.onerror = () => setSpeakingId(null);
-    setSpeakingId(id);
-    window.speechSynthesis.speak(utterance);
+
+    const cachedUrl = ttsCacheRef.current.get(id);
+    if (cachedUrl) {
+      try {
+        await playCachedAudioUrl(cachedUrl, id);
+        return;
+      } catch {
+        URL.revokeObjectURL(cachedUrl);
+        ttsCacheRef.current.delete(id);
+      }
+    }
+
+    const cleanText = stripMarkdownForSpeech(text).trim();
+    if (!cleanText) return;
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+    setTtsLoadingId(id);
+
+    try {
+      const resp = await fetch('/api/ai/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: cleanText }),
+        signal: controller.signal,
+      });
+
+      if (!resp.ok) {
+        const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+        setTtsLoadingId(null);
+        const startedFallback = tryBrowserSpeechFallback(cleanText, id);
+        if (!startedFallback) {
+          showNotice('err', errData.error || 'Voice playback is unavailable right now.', 4500);
+        }
+        return;
+      }
+
+      const wavBlob = await resp.blob();
+      if (wavBlob.size < 100) {
+        throw new Error('Received empty audio.');
+      }
+      const objectUrl = URL.createObjectURL(wavBlob);
+      ttsCacheRef.current.set(id, objectUrl);
+      setTtsLoadingId(null);
+      await playCachedAudioUrl(objectUrl, id);
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      setTtsLoadingId(null);
+      const startedFallback = tryBrowserSpeechFallback(cleanText, id);
+      if (!startedFallback) {
+        showNotice('err', 'Could not play voice audio. Please tap Listen again.', 4500);
+      }
+    } finally {
+      if (ttsAbortRef.current === controller) {
+        ttsAbortRef.current = null;
+      }
+    }
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -474,6 +622,8 @@ export function AskSymbioBot() {
 
   const handleReset = () => {
     stopSpeech();
+    ttsCacheRef.current.forEach((url) => URL.revokeObjectURL(url));
+    ttsCacheRef.current.clear();
     setVoiceNotice(null);
     setMessages([createInitialMessage()]);
   };
@@ -560,11 +710,22 @@ export function AskSymbioBot() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleSpeak(m.text, m.id)}
-                        aria-label={speakingId === m.id ? 'Stop reading aloud' : 'Read answer aloud'}
+                        onClick={() => void handleSpeak(m.text, m.id)}
+                        aria-label={
+                          ttsLoadingId === m.id
+                            ? 'Cancel loading audio'
+                            : speakingId === m.id
+                              ? 'Stop reading aloud'
+                              : 'Read answer aloud'
+                        }
                         className="inline-flex items-center gap-1 text-[10px] font-bold text-[#1A104F]/80 hover:text-[#1A104F]"
                       >
-                        {speakingId === m.id ? (
+                        {ttsLoadingId === m.id ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-[#7B141A]" />
+                            Loading...
+                          </>
+                        ) : speakingId === m.id ? (
                           <>
                             <VolumeX className="w-3 h-3 text-[#7B141A]" />
                             Stop

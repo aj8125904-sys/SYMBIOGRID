@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Calendar, Check, Copy, Grid, List, MapPin, Plus, X } from 'lucide-react';
-import type { ClusterZone, ScheduleEvent } from '../lib/types';
+import { ALL_CLUSTERS, type ClusterZone, type ScheduleEvent } from '../lib/types';
 
 const DAYS: Array<ScheduleEvent['day']> = ['Dec 21', 'Dec 22', 'Dec 23', 'Dec 24'];
 const CATEGORIES: Array<'All' | ScheduleEvent['category']> = [
@@ -10,13 +10,7 @@ const CATEGORIES: Array<'All' | ScheduleEvent['category']> = [
   'CEA Audit',
   'Maintenance',
 ];
-const CLUSTERS: ClusterZone[] = [
-  'Pune-Chakan Auto Hub',
-  'Ankleshwar GIDC',
-  'Jamshedpur Steel Belt',
-  'Sriperumbudur Corridor',
-  'Ludhiana Textile Park',
-];
+const CLUSTERS: ClusterZone[] = ALL_CLUSTERS;
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 7); // 7am -> 12am (24)
 

@@ -33,7 +33,7 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-20 left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)] sm:max-w-md w-auto rounded-2xl border-3 px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm font-extrabold mood-comic-card ${style}`}
+      className={`fixed bottom-4 left-4 z-[60] max-w-[calc(100vw-8.5rem)] sm:max-w-sm w-auto rounded-2xl border-3 px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm font-extrabold mood-comic-card ${style}`}
     >
       {tone === 'error' ? (
         <AlertTriangle className="w-4 h-4 shrink-0" />

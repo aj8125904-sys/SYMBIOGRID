@@ -1,16 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildDeepLinks,
+  buildCleanChatLinks,
+  buildNativeLaunchUrl,
   decryptAtRest,
   encryptAtRest,
+  formatOtpMessage,
   generateSecureOtp,
+  hashDispatchToken,
   hashOtp,
   hashPhoneIdentifier,
   signSessionToken,
+  verifyDispatchTokenTimingSafe,
   verifyOtpTimingSafe,
   verifySessionToken,
-} from './crypto';
+} from './crypto.ts';
 
 test('AES-256-GCM round-trip encryption preserves plaintext', () => {
   const secret = '+919820451230|Pune-Chakan';
@@ -44,10 +48,27 @@ test('Session HMAC token signs and detects tampering', () => {
   assert.equal(verifySessionToken(`${token}x`), null);
 });
 
-test('Deep-link builder generates valid WhatsApp and SMS URLs targeting same phone', () => {
-  const links = buildDeepLinks('919820451230', '+919820451230', '482910');
-  assert.ok(links.whatsappUrl.startsWith('https://wa.me/919820451230?text='));
-  assert.ok(links.smsUrl.startsWith('sms:+919820451230?body='));
-  assert.ok(decodeURIComponent(links.whatsappUrl).includes('482910'));
-  assert.ok(decodeURIComponent(links.smsUrl).includes('482910'));
+test('Clean chat link builder never leaks OTP digits or query params in browser URLs', () => {
+  const links = buildCleanChatLinks('919820451230', '+919820451230');
+  assert.equal(links.whatsappChatUrl, 'https://wa.me/919820451230');
+  assert.equal(links.smsChatUrl, 'sms:+919820451230');
+  assert.ok(!links.whatsappChatUrl.includes('?'));
+  assert.ok(!links.smsChatUrl.includes('?'));
+  assert.ok(formatOtpMessage('482910').includes('482910'));
+});
+
+test('Server-only native launch URL targets exact WhatsApp and SMS chat', () => {
+  const wa = buildNativeLaunchUrl('whatsapp', '919820451230', '+919820451230', '482910');
+  const sms = buildNativeLaunchUrl('sms', '919820451230', '+919820451230', '482910');
+  assert.ok(wa.startsWith('https://wa.me/919820451230?text='));
+  assert.ok(sms.startsWith('sms:+919820451230?body='));
+  assert.ok(decodeURIComponent(wa).includes('482910'));
+  assert.ok(decodeURIComponent(sms).includes('482910'));
+});
+
+test('Dispatch token SHA-256 verification rejects wrong tokens', () => {
+  const token = 'disp_secret_token_example';
+  const hash = hashDispatchToken(token);
+  assert.equal(verifyDispatchTokenTimingSafe(token, hash), true);
+  assert.equal(verifyDispatchTokenTimingSafe('wrong_token', hash), false);
 });

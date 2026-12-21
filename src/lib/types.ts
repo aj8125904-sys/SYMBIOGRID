@@ -14,6 +14,16 @@ export type ClusterZone =
   | 'Visakhapatnam Steel & Port Hub'
   | 'Ahmedabad-Vapi Chemical Corridor';
 
+export const ALL_CLUSTERS: ClusterZone[] = [
+  'Pune-Chakan Auto Hub',
+  'Ankleshwar GIDC',
+  'Jamshedpur Steel Belt',
+  'Sriperumbudur Corridor',
+  'Ludhiana Textile Park',
+  'Visakhapatnam Steel & Port Hub',
+  'Ahmedabad-Vapi Chemical Corridor',
+];
+
 export type UserRole =
   | 'Plant Manager'
   | 'Sustainability Head'
@@ -85,13 +95,16 @@ export interface UserProfile {
 
 export interface OtpChallengeResponse {
   challengeId: string;
+  dispatchToken: string;
   maskedPhone: string;
   expiresAt: string;
   resendAvailableAt: string;
   channels: Array<'whatsapp' | 'sms'>;
   previewBlocked: true;
-  whatsappUrl: string;
-  smsUrl: string;
+  deliveryMode: 'gateway' | 'handoff';
+  gatewayDelivered: Array<'whatsapp' | 'sms'>;
+  whatsappChatUrl: string;
+  smsChatUrl: string;
   encryptionMethod: string;
   message: string;
 }

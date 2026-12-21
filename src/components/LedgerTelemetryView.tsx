@@ -121,12 +121,36 @@ export function LedgerTelemetryView({
   }, [streaming, spikeNode, loadTelemetry]);
 
   const handleCopyHash = async (hash: string) => {
-    try {
-      await navigator.clipboard.writeText(hash);
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(hash);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = hash;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
       setCopiedHash(hash);
       window.setTimeout(() => setCopiedHash(null), 1500);
-    } catch {
-      // Clipboard blocked
+    } else {
+      setLedgerMessage('Browser blocked clipboard copy. Select the hash manually.');
     }
   };
 

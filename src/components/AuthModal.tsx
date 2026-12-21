@@ -17,21 +17,16 @@ import {
   signInWithGooglePopup,
   syncGoogleProfileToFirestore,
 } from '../lib/firebase';
-import type {
-  ClusterZone,
-  OtpChallengeResponse,
-  SecurityAuditEntry,
-  UserProfile,
-  UserRole,
+import {
+  ALL_CLUSTERS,
+  type ClusterZone,
+  type OtpChallengeResponse,
+  type SecurityAuditEntry,
+  type UserProfile,
+  type UserRole,
 } from '../lib/types';
 
-const CLUSTERS: ClusterZone[] = [
-  'Pune-Chakan Auto Hub',
-  'Ankleshwar GIDC',
-  'Jamshedpur Steel Belt',
-  'Sriperumbudur Corridor',
-  'Ludhiana Textile Park',
-];
+const CLUSTERS: ClusterZone[] = ALL_CLUSTERS;
 
 const ROLES: UserRole[] = [
   'Plant Manager',
@@ -76,6 +71,8 @@ export function AuthModal({
   const [auditLogs, setAuditLogs] = useState<SecurityAuditEntry[]>([]);
   const [auditFilter, setAuditFilter] = useState<string>('ALL');
   const [auditLoading, setAuditLoading] = useState(false);
+  const [launchedChannels, setLaunchedChannels] = useState<Array<'whatsapp' | 'sms'>>([]);
+  const [resendLeftSec, setResendLeftSec] = useState(0);
 
   const loadAuditLogs = async () => {
     setAuditLoading(true);
@@ -97,6 +94,20 @@ export function AuthModal({
       void loadAuditLogs();
     }
   }, [isOpen, modalView]);
+
+  useEffect(() => {
+    if (!challenge) {
+      setResendLeftSec(0);
+      return;
+    }
+    const update = () => {
+      const ms = new Date(challenge.resendAvailableAt).getTime() - Date.now();
+      setResendLeftSec(Math.max(0, Math.ceil(ms / 1000)));
+    };
+    update();
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, [challenge]);
 
   if (!isOpen) return null;
 
@@ -122,10 +133,10 @@ export function AuthModal({
     onNotify?.(`Exported ${filteredAuditLogs.length} audit events to CSV.`, 'success');
   };
 
-  const handleRequestOtp = async (e: FormEvent) => {
-    e.preventDefault();
+  const requestNewChallenge = async () => {
     setError(null);
     setLoading(true);
+    setLaunchedChannels([]);
     try {
       const resp = await fetch('/api/auth/request-otp', {
         method: 'POST',
@@ -140,11 +151,33 @@ export function AuthModal({
       setChallenge(data as OtpChallengeResponse);
       setStep('verify');
       setOtpInput('');
+      onNotify?.(
+        data.deliveryMode === 'gateway'
+          ? 'OTP sent directly to your WhatsApp & SMS apps.'
+          : 'Zero-preview OTP ready — no clipboard copy used.',
+        'info'
+      );
     } catch {
       setError('Network error reaching encrypted authentication server.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRequestOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    await requestNewChallenge();
+  };
+
+  const markChannelLaunched = (channel: 'whatsapp' | 'sms') => {
+    setSelectedChannel(channel);
+    if (!challenge?.gatewayDelivered.includes(channel)) {
+      setLaunchedChannels((prev) => (prev.includes(channel) ? prev : [...prev, channel]));
+    }
+    onNotify?.(
+      `Opening ${channel === 'whatsapp' ? 'WhatsApp' : 'Messages (SMS)'} app directly (no clipboard copy).`,
+      'info'
+    );
   };
 
   const handleVerifyOtp = async (e: FormEvent) => {
@@ -172,6 +205,7 @@ export function AuthModal({
       setStep('phone');
       setChallenge(null);
       setOtpInput('');
+      setLaunchedChannels([]);
     } catch {
       setError('Network error during OTP verification.');
     } finally {
@@ -627,53 +661,104 @@ export function AuthModal({
                     <div className="rounded-xl bg-[#120B38] border-2 border-[#D2F27D]/50 p-4 space-y-2">
                       <div className="flex items-center gap-2 text-sm font-extrabold text-[#D2F27D]">
                         <Lock className="w-4 h-4" />
-                        Sent to WhatsApp &amp; SMS — In-App Preview Blocked
+                        Zero Preview · Zero Clipboard Copy
                       </div>
                       <p className="text-xs text-[#FDE9B6] leading-relaxed">
-                        Challenge issued for <span className="font-mono text-[#FFF8E7]">{challenge.maskedPhone}</span>. Open your WhatsApp chat or Messages app below — the pre-filled OTP opens directly in that number&apos;s chat.
+                        {challenge.deliveryMode === 'gateway' ? (
+                          <>
+                            OTP delivered directly from our server to <span className="font-mono text-[#FFF8E7]">{challenge.maskedPhone}</span>. Nothing is shown in the browser or copied to your clipboard.
+                          </>
+                        ) : (
+                          <>
+                            Encrypted challenge issued for <span className="font-mono text-[#FFF8E7]">{challenge.maskedPhone}</span>. Nothing is previewed in the browser or copied to your clipboard — each button performs a single-use handoff directly into your native WhatsApp or Messages app for that number.
+                          </>
+                        )}
                       </p>
                       <div className="text-[11px] font-mono text-[#CBA7F5] pt-1">
                         {challenge.encryptionMethod}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <a
-                        href={challenge.whatsappUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setSelectedChannel('whatsapp')}
-                        className={`flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors ${
-                          selectedChannel === 'whatsapp'
-                            ? 'bg-[#D2F27D] text-[#120B38] border-[#120B38]'
-                            : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40'
-                        }`}
-                      >
-                        <MessageCircle className="w-4 h-4 shrink-0" />
-                        <span>WhatsApp Chat</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      </a>
+                    {/* Hidden target frame so SMS protocol handoff keeps this verification dialog open */}
+                    <iframe name="symbio-sms-launch-frame" title="Messages app handoff" className="hidden" />
 
-                      <a
-                        href={challenge.smsUrl}
-                        onClick={() => setSelectedChannel('sms')}
-                        className={`flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors ${
-                          selectedChannel === 'sms'
-                            ? 'bg-[#CBA7F5] text-[#120B38] border-[#120B38]'
-                            : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40'
-                        }`}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <form
+                        method="POST"
+                        action="/api/auth/launch"
+                        target="_blank"
+                        onSubmit={() => markChannelLaunched('whatsapp')}
                       >
-                        <MessageSquare className="w-4 h-4 shrink-0" />
-                        <span>Messages (SMS)</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      </a>
+                        <input type="hidden" name="challengeId" value={challenge.challengeId} />
+                        <input type="hidden" name="dispatchToken" value={challenge.dispatchToken} />
+                        <input type="hidden" name="channel" value="whatsapp" />
+                        <button
+                          type="submit"
+                          disabled={
+                            !challenge.gatewayDelivered.includes('whatsapp') &&
+                            launchedChannels.includes('whatsapp')
+                          }
+                          className={`w-full flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors disabled:opacity-55 ${
+                            selectedChannel === 'whatsapp'
+                              ? 'bg-[#D2F27D] text-[#120B38] border-[#120B38]'
+                              : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40 hover:border-[#F8CA48]'
+                          }`}
+                        >
+                          <MessageCircle className="w-4 h-4 shrink-0" />
+                          <span>
+                            {launchedChannels.includes('whatsapp') ? 'WhatsApp Launched' : 'Open WhatsApp App'}
+                          </span>
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                      </form>
+
+                      <form
+                        method="POST"
+                        action="/api/auth/launch"
+                        target="symbio-sms-launch-frame"
+                        onSubmit={() => markChannelLaunched('sms')}
+                      >
+                        <input type="hidden" name="challengeId" value={challenge.challengeId} />
+                        <input type="hidden" name="dispatchToken" value={challenge.dispatchToken} />
+                        <input type="hidden" name="channel" value="sms" />
+                        <button
+                          type="submit"
+                          disabled={
+                            !challenge.gatewayDelivered.includes('sms') &&
+                            launchedChannels.includes('sms')
+                          }
+                          className={`w-full flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-extrabold whitespace-nowrap border-2 transition-colors disabled:opacity-55 ${
+                            selectedChannel === 'sms'
+                              ? 'bg-[#CBA7F5] text-[#120B38] border-[#120B38]'
+                              : 'bg-[#27186A] text-[#FFF8E7] border-[#F8CA48]/40 hover:border-[#F8CA48]'
+                          }`}
+                        >
+                          <MessageSquare className="w-4 h-4 shrink-0" />
+                          <span>
+                            {launchedChannels.includes('sms') ? 'Messages Launched' : 'Open Messages (SMS)'}
+                          </span>
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                      </form>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-[#FDE9B6]/80">
+                      <span>Single-use encrypted handoff · Never saved to clipboard.</span>
+                      <button
+                        type="button"
+                        disabled={loading || resendLeftSec > 0}
+                        onClick={() => void requestNewChallenge()}
+                        className="font-extrabold text-[#F8CA48] hover:underline disabled:opacity-50 disabled:no-underline"
+                      >
+                        {resendLeftSec > 0 ? `Resend in ${resendLeftSec}s` : 'Resend OTP'}
+                      </button>
                     </div>
 
                     <form onSubmit={handleVerifyOtp} className="space-y-4 pt-2 border-t border-[#F8CA48]/20">
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
                           <label htmlFor="otp-verify-input" className="text-xs font-bold text-[#FDE9B6]">
-                            Paste 6-digit OTP from {selectedChannel === 'whatsapp' ? 'WhatsApp' : 'SMS'}
+                            Enter 6-digit OTP from WhatsApp / SMS
                           </label>
                           <span className="text-xs text-[#F8CA48]">Expires in 5 min</span>
                         </div>

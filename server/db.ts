@@ -39,6 +39,10 @@ export interface StoredOtpChallenge {
   role: UserRole;
   otpSaltHex: string;
   otpHashHex: string;
+  otpEncrypted?: EncryptedPayload;
+  dispatchTokenHash?: string;
+  launchedChannels?: Array<'whatsapp' | 'sms'>;
+  gatewayDelivered?: Array<'whatsapp' | 'sms'>;
   expiresAt: number;
   resendAvailableAt: number;
   attempts: number;

@@ -12,7 +12,14 @@ import {
 } from 'lucide-react';
 import { formatInrLakhs } from '../lib/emissions';
 import { buildListingsCsv, scoreListingMatch } from '../lib/symbiosisEngine';
-import type { ClusterZone, ExchangeContract, StreamCategory, SymbiosisListing, UserProfile } from '../lib/types';
+import {
+  ALL_CLUSTERS,
+  type ClusterZone,
+  type ExchangeContract,
+  type StreamCategory,
+  type SymbiosisListing,
+  type UserProfile,
+} from '../lib/types';
 import { ResilientImage } from './ResilientImage';
 
 const CATEGORIES: Array<'All' | StreamCategory> = [
@@ -24,13 +31,7 @@ const CATEGORIES: Array<'All' | StreamCategory> = [
   'Biomass Residue',
 ];
 
-const CLUSTERS: ClusterZone[] = [
-  'Pune-Chakan Auto Hub',
-  'Ankleshwar GIDC',
-  'Jamshedpur Steel Belt',
-  'Sriperumbudur Corridor',
-  'Ludhiana Textile Park',
-];
+const CLUSTERS: ClusterZone[] = ALL_CLUSTERS;
 
 const PASTEL_FRAMES = [
   'from-[#D2F27D] via-[#E5F9A8] to-[#BCE75C]',

@@ -119,14 +119,54 @@ export function verifySessionToken(token: string | undefined): { userId: string 
   }
 }
 
-export function buildDeepLinks(digitsOnly: string, e164: string, otp: string): {
-  whatsappUrl: string;
-  smsUrl: string;
+export function hashDispatchToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+export function verifyDispatchTokenTimingSafe(token: string, expectedHashHex: string): boolean {
+  if (!token || !expectedHashHex) return false;
+  const candidateHex = hashDispatchToken(token);
+  const a = Buffer.from(candidateHex, 'hex');
+  const b = Buffer.from(expectedHashHex, 'hex');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Generates clean WhatsApp and SMS chat URLs containing ZERO OTP digits or
+ * query parameters so browser hover previews, history, and URL logs never leak the code.
+ */
+export function buildCleanChatLinks(digitsOnly: string, e164: string): {
+  whatsappChatUrl: string;
+  smsChatUrl: string;
 } {
-  const otpMessage = `SymbioGrid Login OTP: ${otp}\nValid for 5 minutes. Do NOT share this code with anyone.\nRef: SymbioGrid Zero-Preview Auth`;
-  const encoded = encodeURIComponent(otpMessage);
+  const safeDigits = digitsOnly.replace(/\D/g, '');
+  const safeE164 = e164.replace(/[^\d+]/g, '');
   return {
-    whatsappUrl: `https://wa.me/${digitsOnly}?text=${encoded}`,
-    smsUrl: `sms:${e164}?body=${encoded}`,
+    whatsappChatUrl: `https://wa.me/${safeDigits}`,
+    smsChatUrl: `sms:${safeE164}`,
   };
 }
+
+export function formatOtpMessage(otp: string): string {
+  return `SymbioGrid Login OTP: ${otp}\nValid for 5 minutes. Do NOT share this code with anyone.\nRef: SymbioGrid Zero-Preview Auth`;
+}
+
+/**
+ * Used strictly on the server inside the one-shot 302 app handoff endpoint
+ * (never returned in JSON or placed inside browser href attributes).
+ */
+export function buildNativeLaunchUrl(
+  channel: 'whatsapp' | 'sms',
+  digitsOnly: string,
+  e164: string,
+  otp: string
+): string {
+  const safeDigits = digitsOnly.replace(/\D/g, '');
+  const safeE164 = e164.replace(/[^\d+]/g, '');
+  const encoded = encodeURIComponent(formatOtpMessage(otp));
+  return channel === 'whatsapp'
+    ? `https://wa.me/${safeDigits}?text=${encoded}`
+    : `sms:${safeE164}?body=${encoded}`;
+}
+

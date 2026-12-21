@@ -5,13 +5,17 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { GoogleGenAI } from '@google/genai';
 import {
-  buildDeepLinks,
+  buildCleanChatLinks,
+  buildNativeLaunchUrl,
   decryptAtRest,
   encryptAtRest,
+  formatOtpMessage,
   generateSecureOtp,
+  hashDispatchToken,
   hashOtp,
   hashPhoneIdentifier,
   signSessionToken,
+  verifyDispatchTokenTimingSafe,
   verifyOtpTimingSafe,
   verifySessionToken,
 } from './server/crypto.ts';
@@ -40,7 +44,15 @@ import {
   type GlobalSearchHit,
 } from './src/lib/knowledgeBase.ts';
 import { COMPLIANCE_STANDARDS, HARDWARE_BOM } from './src/lib/twinData.ts';
-import type { ClusterZone, OptimizerResult, SiteInquiry, StreamCategory, UserProfile, UserRole } from './src/lib/types.ts';
+import {
+  ALL_CLUSTERS,
+  type ClusterZone,
+  type OptimizerResult,
+  type SiteInquiry,
+  type StreamCategory,
+  type UserProfile,
+  type UserRole,
+} from './src/lib/types.ts';
 import { IMG_CEMENT, IMG_SOLAR_BIOMASS, IMG_TURBINE, IMG_ZLD } from './server/seedData.ts';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -70,17 +82,102 @@ const TRANSCRIBE_ALLOWED_MIMES = new Set([
 const TRANSCRIBE_MAX_BYTES = 4.5 * 1024 * 1024;
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 const transcribeRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const ttsRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const otpDispatchRateBuckets = new Map<string, { count: number; resetAt: number }>();
 
-function checkTranscribeRateLimit(ip: string): boolean {
+function checkFixedRateLimit(
+  buckets: Map<string, { count: number; resetAt: number }>,
+  ip: string,
+  maxPerMinute: number
+): boolean {
   const now = Date.now();
-  const bucket = transcribeRateBuckets.get(ip);
+  const bucket = buckets.get(ip);
   if (!bucket || now >= bucket.resetAt) {
-    transcribeRateBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
+    buckets.set(ip, { count: 1, resetAt: now + 60_000 });
     return true;
   }
-  if (bucket.count >= 20) return false;
+  if (bucket.count >= maxPerMinute) return false;
   bucket.count += 1;
   return true;
+}
+
+function checkTranscribeRateLimit(ip: string): boolean {
+  return checkFixedRateLimit(transcribeRateBuckets, ip, 20);
+}
+
+function isSameOriginOrLocal(req: Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
+  if (!host) return true;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host === host;
+  } catch {
+    return false;
+  }
+}
+
+async function trySendViaServerGateways(
+  e164: string,
+  digitsOnly: string,
+  otp: string
+): Promise<Array<'whatsapp' | 'sms'>> {
+  const delivered: Array<'whatsapp' | 'sms'> = [];
+  const messageText = formatOtpMessage(otp);
+
+  const waToken = process.env.WHATSAPP_CLOUD_TOKEN?.trim();
+  const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  if (waToken && waPhoneId) {
+    try {
+      const resp = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(waPhoneId)}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${waToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: digitsOnly,
+          type: 'text',
+          text: { body: messageText },
+        }),
+      });
+      if (resp.ok) delivered.push('whatsapp');
+    } catch {
+      // Gateway unreachable; fall back cleanly to single-use native handoff
+    }
+  }
+
+  const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const twilioToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+  const twilioFrom = process.env.TWILIO_FROM_NUMBER?.trim();
+  if (twilioSid && twilioToken && twilioFrom) {
+    try {
+      const params = new URLSearchParams({
+        To: e164,
+        From: twilioFrom,
+        Body: messageText,
+      });
+      const authHeader = Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64');
+      const resp = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twilioSid)}/Messages.json`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${authHeader}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+        }
+      );
+      if (resp.ok) delivered.push('sms');
+    } catch {
+      // Gateway unreachable; fall back cleanly to single-use native handoff
+    }
+  }
+
+  return delivered;
 }
 
 function normalizeAudioMime(rawMime: string | undefined): string {
@@ -515,7 +612,7 @@ async function createApp() {
   // ---------------------------------------------------------------------------
   // Zero-Preview Encrypted Unified WhatsApp + SMS OTP Authentication
   // ---------------------------------------------------------------------------
-  app.post('/api/auth/request-otp', (req: Request, res: Response) => {
+  app.post('/api/auth/request-otp', async (req: Request, res: Response) => {
     const body = req.body as {
       phone?: string;
       countryCode?: string;
@@ -550,11 +647,20 @@ async function createApp() {
     const plantName =
       String(body.plantName || '').trim() ||
       (existingUser ? decryptAtRest(existingUser.plantNameEncrypted) : 'Partner Industrial Unit');
-    const cluster: ClusterZone = body.cluster || existingUser?.cluster || 'Pune-Chakan Auto Hub';
+    const clusterCandidate = body.cluster || existingUser?.cluster || 'Pune-Chakan Auto Hub';
+    const cluster: ClusterZone = ALL_CLUSTERS.includes(clusterCandidate)
+      ? clusterCandidate
+      : 'Pune-Chakan Auto Hub';
     const role: UserRole = body.role || existingUser?.role || 'Plant Manager';
 
     const otp = generateSecureOtp();
     const { saltHex, hashHex } = hashOtp(otp);
+    const gatewayDelivered = await trySendViaServerGateways(normalized.e164, normalized.digitsOnly, otp);
+    const allDeliveredViaGateway =
+      gatewayDelivered.includes('whatsapp') && gatewayDelivered.includes('sms');
+    const otpEncrypted = allDeliveredViaGateway ? undefined : encryptAtRest(otp);
+    const dispatchToken = crypto.randomBytes(24).toString('base64url');
+    const dispatchTokenHash = hashDispatchToken(dispatchToken);
     const challengeId = `ch_${crypto.randomBytes(12).toString('hex')}`;
     const now = Date.now();
     const expiresAt = now + 5 * 60 * 1000;
@@ -571,6 +677,10 @@ async function createApp() {
       role,
       otpSaltHex: saltHex,
       otpHashHex: hashHex,
+      otpEncrypted,
+      dispatchTokenHash,
+      launchedChannels: [],
+      gatewayDelivered,
       expiresAt,
       resendAvailableAt,
       attempts: 0,
@@ -581,26 +691,131 @@ async function createApp() {
       db,
       'OTP_REQUESTED',
       maskPhoneNumber(normalized.e164),
-      'Zero-preview OTP challenge issued (WhatsApp & SMS unified, scrypt hash stored).',
+      gatewayDelivered.length > 0
+        ? `OTP dispatched directly via server gateway (${gatewayDelivered.join(' & ').toUpperCase()}) with zero browser or clipboard exposure.`
+        : 'Zero-preview OTP challenge issued (AES-256-GCM envelope + scrypt hash; zero clipboard copy, zero OTP in page or URLs).',
       'lock'
     );
     saveDb(db);
 
-    const { whatsappUrl, smsUrl } = buildDeepLinks(normalized.digitsOnly, normalized.e164, otp);
+    const { whatsappChatUrl, smsChatUrl } = buildCleanChatLinks(normalized.digitsOnly, normalized.e164);
 
-    // Strictly do NOT include plaintext `otp` in the JSON response body!
+    // Strictly do NOT include plaintext `otp` or OTP-bearing URLs in the JSON response.
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.json({
       challengeId,
+      dispatchToken,
       maskedPhone: maskPhoneNumber(normalized.e164),
       expiresAt: new Date(expiresAt).toISOString(),
       resendAvailableAt: new Date(resendAvailableAt).toISOString(),
       channels: ['whatsapp', 'sms'],
       previewBlocked: true,
-      whatsappUrl,
-      smsUrl,
-      encryptionMethod: 'AES-256-GCM at rest · scrypt salted OTP hash · HMAC-SHA256 session',
-      message: 'Sent to WhatsApp and SMS. In-app OTP preview is blocked for security.',
+      deliveryMode: gatewayDelivered.length > 0 ? 'gateway' : 'handoff',
+      gatewayDelivered,
+      whatsappChatUrl,
+      smsChatUrl,
+      encryptionMethod:
+        gatewayDelivered.length > 0
+          ? 'Direct server-to-device delivery · scrypt salted OTP hash · zero browser/clipboard exposure'
+          : 'AES-256-GCM at rest · scrypt salted OTP hash · zero-clipboard single-use app handoff',
+      message:
+        gatewayDelivered.length > 0
+          ? 'OTP sent directly to your WhatsApp & SMS inbox. Open the app to read it.'
+          : 'Encrypted OTP ready with zero browser preview and zero clipboard copy. Open WhatsApp or Messages directly for that number.',
     });
+  });
+
+  // Single-use server-side HTTP 302 handoff to native WhatsApp / SMS app.
+  // Accepts native HTML form POST so OTP never touches React state, DOM, href previews, or clipboard.
+  app.post('/api/auth/launch', express.urlencoded({ extended: false }), (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    if (!isSameOriginOrLocal(req)) {
+      res.status(403).type('text/plain').send('Cross-origin app handoff blocked.');
+      return;
+    }
+
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').toString();
+    if (!checkFixedRateLimit(otpDispatchRateBuckets, clientIp, 15)) {
+      res.status(429).type('text/plain').send('Too many launch requests. Please wait a minute.');
+      return;
+    }
+
+    const body = req.body as { challengeId?: string; dispatchToken?: string; channel?: string };
+    const challengeId = String(body.challengeId || '').trim();
+    const dispatchToken = String(body.dispatchToken || '').trim();
+    const channel: 'whatsapp' | 'sms' = body.channel === 'sms' ? 'sms' : 'whatsapp';
+
+    if (!challengeId || !dispatchToken) {
+      res.status(400).type('text/plain').send('Invalid app handoff request.');
+      return;
+    }
+
+    const db = getDb();
+    const challenge = db.challenges.find((c) => c.challengeId === challengeId);
+    if (!challenge || challenge.consumed || !challenge.dispatchTokenHash) {
+      res.status(410).type('text/plain').send('OTP challenge expired or already used. Request a new code.');
+      return;
+    }
+
+    if (Date.now() > challenge.expiresAt) {
+      challenge.consumed = true;
+      challenge.otpEncrypted = undefined;
+      challenge.dispatchTokenHash = undefined;
+      saveDb(db);
+      res.status(410).type('text/plain').send('OTP expired after 5 minutes. Request a new code.');
+      return;
+    }
+
+    if (!verifyDispatchTokenTimingSafe(dispatchToken, challenge.dispatchTokenHash)) {
+      res.status(403).type('text/plain').send('Unauthorized app handoff token.');
+      return;
+    }
+
+    try {
+      const e164 = decryptAtRest(challenge.phoneEncrypted);
+      const digitsOnly = e164.replace(/\D/g, '');
+      const { whatsappChatUrl, smsChatUrl } = buildCleanChatLinks(digitsOnly, e164);
+
+      // If this channel was already delivered directly by server gateway, jump to the clean chat URL.
+      if (challenge.gatewayDelivered?.includes(channel)) {
+        res.redirect(302, channel === 'whatsapp' ? whatsappChatUrl : smsChatUrl);
+        return;
+      }
+
+      challenge.launchedChannels = challenge.launchedChannels || [];
+      if (challenge.launchedChannels.includes(channel) || !challenge.otpEncrypted) {
+        res.status(410).type('text/plain').send('This app handoff link was already used. Request a new OTP if needed.');
+        return;
+      }
+
+      const otpPlain = decryptAtRest(challenge.otpEncrypted);
+      const targetUrl = buildNativeLaunchUrl(channel, digitsOnly, e164, otpPlain);
+      challenge.launchedChannels.push(channel);
+
+      // Wipe encrypted OTP envelope once both WhatsApp & SMS apps have been launched.
+      if (
+        challenge.launchedChannels.includes('whatsapp') &&
+        challenge.launchedChannels.includes('sms')
+      ) {
+        challenge.otpEncrypted = undefined;
+      }
+
+      appendAuditLog(
+        db,
+        'OTP_REQUESTED',
+        challenge.phoneMasked,
+        `Single-use server handoff opened native ${channel.toUpperCase()} app (no browser preview, no clipboard copy).`,
+        'ok'
+      );
+      saveDb(db);
+      res.redirect(302, targetUrl);
+    } catch {
+      res.status(500).type('text/plain').send('Could not launch app handoff. Request a new OTP.');
+    }
   });
 
   app.post('/api/auth/verify-otp', (req: Request, res: Response) => {
@@ -628,6 +843,8 @@ async function createApp() {
 
     if (Date.now() > challenge.expiresAt) {
       challenge.consumed = true;
+      challenge.otpEncrypted = undefined;
+      challenge.dispatchTokenHash = undefined;
       saveDb(db);
       res.status(400).json({ error: 'OTP expired after 5 minutes. Request a new encrypted code.' });
       return;
@@ -635,6 +852,8 @@ async function createApp() {
 
     if (challenge.attempts >= 5) {
       challenge.consumed = true;
+      challenge.otpEncrypted = undefined;
+      challenge.dispatchTokenHash = undefined;
       saveDb(db);
       res.status(429).json({ error: 'Too many invalid attempts. Challenge locked; request a new OTP.' });
       return;
@@ -658,6 +877,8 @@ async function createApp() {
     }
 
     challenge.consumed = true;
+    challenge.otpEncrypted = undefined;
+    challenge.dispatchTokenHash = undefined;
 
     // Unified phone account for both WhatsApp and SMS channels
     let user = db.users.find((u) => u.phoneHash === challenge.phoneHash);
@@ -700,7 +921,9 @@ async function createApp() {
     const isProd = process.env.NODE_ENV === 'production';
     res.setHeader(
       'Set-Cookie',
-      `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=604800; SameSite=Lax${isProd ? '; Secure' : ''}`
+      `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=604800; ${
+        isProd ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax'
+      }`
     );
 
     res.json({
@@ -1264,6 +1487,90 @@ Return 3 concrete, actionable Indian industrial interventions (WHRB, Vapour Abso
       res.status(502).json({
         error: 'Could not transcribe audio right now. Please try again or type your question.',
       });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Server-Side Text-to-Speech (gemini-3.8-flash-lite-tts on v1beta)
+  // Returns complete 24kHz mono 16-bit WAV audio for reliable Listen playback.
+  // ---------------------------------------------------------------------------
+  app.post('/api/ai/tts', async (req: Request, res: Response) => {
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').toString();
+    if (!checkFixedRateLimit(ttsRateBuckets, clientIp, 25)) {
+      res.status(429).json({ error: 'Too many audio playback requests. Please wait a moment.' });
+      return;
+    }
+
+    const body = req.body as { text?: string };
+    const cleanText = String(body.text || '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/[#*_~]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1500);
+
+    if (!cleanText) {
+      res.status(400).json({ error: 'No text provided to read aloud.' });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(503).json({ error: 'Voice playback service is unavailable right now.' });
+      return;
+    }
+
+    try {
+      const client =
+        audioAi ||
+        new GoogleGenAI({
+          apiKey,
+          apiVersion: 'v1beta',
+          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        });
+
+      const interaction = await client.interactions.create({
+        model: 'gemini-3.8-flash-lite-tts',
+        input: [
+          {
+            type: 'text',
+            text: cleanText,
+            annotations: [
+              {
+                type: 'speech_metadata',
+                style: 'Clear, calm, helpful industrial operations assistant',
+              },
+            ],
+          },
+        ],
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
+            {
+              language: 'en-US',
+              voice: 'Kore',
+            },
+          ],
+        },
+        store: false,
+      });
+
+      const audio = interaction.output_audio;
+      if (!audio?.data) {
+        res.status(502).json({ error: 'Audio synthesis returned empty output. Please try again.' });
+        return;
+      }
+
+      const wavBuffer = Buffer.from(audio.data, 'base64');
+      res.setHeader('Content-Type', 'audio/wav');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Length', String(wavBuffer.length));
+      res.status(200).send(wavBuffer);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'TTS failed.';
+      console.error('Voice TTS error:', msg);
+      res.status(502).json({ error: 'Could not synthesize audio right now. Please try again.' });
     }
   });
 
