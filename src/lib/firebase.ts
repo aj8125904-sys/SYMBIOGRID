@@ -118,7 +118,7 @@ export function firebaseUserToProfile(
     role: overrides?.role || DEFAULT_ROLE,
     verifiedChannels: ['google'],
     authProvider: 'google',
-    encryptionScheme: 'Firebase Auth (Google OAuth) + Zero-Trust Firestore Rules',
+    encryptionScheme: 'Google Sign-In',
     lastVerifiedAt: new Date().toISOString(),
   };
 }

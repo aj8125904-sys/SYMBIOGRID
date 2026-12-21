@@ -22,20 +22,26 @@ import { TWIN_NODES } from '../lib/twinData';
 import type { ExchangeContract, StreamCategory, TelemetryReading, TwinNodeSpec } from '../lib/types';
 import {
   buildCementSlagSilo,
+  buildCoolingTower,
   buildElectricAgvAuto,
   buildExchangeCoreHub,
   buildForgeBoilerPlant,
   buildGatewayArch,
   buildGullyBuildingFacade,
+  buildPipeBridge,
+  buildPlanterBollard,
   buildPouringEnergyStation,
   buildSolarBiomassHub,
   buildWalkingEngineer,
   buildZldWaterHub,
   createBannerTexture,
+  createCobblestoneRoughnessTexture,
   createCobblestoneStreetTexture,
   createContactShadowTexture,
   createGridGroundTexture,
+  createIndigoSkyDome,
   createPosterTexture,
+  createSteamPlumeTexture,
   type WalkingEngineerRig,
 } from '../lib/twinModels';
 
@@ -212,8 +218,8 @@ export function DigitalTwinScene({
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1a104f);
-    scene.fog = new THREE.FogExp2(0x1a104f, modeRef.current === 'intro' ? 0.015 : 0.017);
+    scene.background = new THREE.Color(0x160d44);
+    scene.fog = new THREE.FogExp2(0x1d114e, modeRef.current === 'intro' ? 0.0115 : 0.0155);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
@@ -295,6 +301,71 @@ export function DigitalTwinScene({
     const shadowTex = createContactShadowTexture();
     disposableTextures.push(shadowTex);
 
+    // Mood Indigo twilight atmospheric sky dome (visible in both intro & twilight twin mode)
+    const skyDome = createIndigoSkyDome();
+    scene.add(skyDome);
+
+    // Distant hyperboloid cooling tower silhouettes behind the industrial corridor/hub
+    const coolingTowerL = buildCoolingTower(18);
+    coolingTowerL.position.set(-16, 0, -14);
+    scene.add(coolingTowerL);
+
+    const coolingTowerR = buildCoolingTower(16);
+    coolingTowerR.position.set(18, 0, -18);
+    scene.add(coolingTowerR);
+
+    // Subtle rising vapor plumes from cooling towers and molten-heat station
+    const steamTex = createSteamPlumeTexture();
+    disposableTextures.push(steamTex);
+    interface SteamParticle {
+      sprite: THREE.Sprite;
+      originX: number;
+      originY: number;
+      originZ: number;
+      phase: number;
+      speed: number;
+      riseHeight: number;
+      baseScale: number;
+      driftX: number;
+    }
+    const steamParticles: SteamParticle[] = [];
+    const spawnSteamStack = (
+      x: number,
+      y: number,
+      z: number,
+      count: number,
+      tintHex: number,
+      riseHeight: number,
+      baseScale: number,
+      speed: number
+    ) => {
+      for (let i = 0; i < count; i++) {
+        const sMat = new THREE.SpriteMaterial({
+          map: steamTex,
+          color: tintHex,
+          transparent: true,
+          opacity: 0.25,
+          depthWrite: false,
+        });
+        const sprite = new THREE.Sprite(sMat);
+        sprite.position.set(x, y, z);
+        scene.add(sprite);
+        steamParticles.push({
+          sprite,
+          originX: x,
+          originY: y,
+          originZ: z,
+          phase: i / count,
+          speed,
+          riseHeight,
+          baseScale,
+          driftX: (i % 2 === 0 ? 1 : -1) * (0.4 + (i % 3) * 0.25),
+        });
+      }
+    };
+    spawnSteamStack(-16, 17.5, -14, isSoftwareGl ? 4 : 7, 0xd8c8f5, 10, 5.2, 0.14);
+    spawnSteamStack(18, 15.5, -18, isSoftwareGl ? 4 : 7, 0xd8c8f5, 9, 4.8, 0.13);
+
     // ------------------------------------------------------------------
     // DEEP INDUSTRIAL SYMBIOSIS STREET CORRIDOR (z = 62 -> 12)
     // ------------------------------------------------------------------
@@ -305,15 +376,48 @@ export function DigitalTwinScene({
     let emberPoints: THREE.Points | null = null;
     let emberBasePos: Float32Array | null = null;
     const warmPoolLights: THREE.PointLight[] = [];
+    let autoHeadLight: THREE.PointLight | null = null;
+    let pourGlowLight: THREE.PointLight | null = null;
+    let starPoints: THREE.Points | null = null;
 
     if (modeRef.current === 'intro') {
-      // Cobblestone lane deck
+      // Twinkling high-altitude night stars above the indigo corridor
+      const starCount = isSoftwareGl ? 80 : 220;
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * (Math.PI * 0.42);
+        const r = 105 + Math.random() * 25;
+        starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        starPos[i * 3 + 1] = Math.max(12, r * Math.cos(phi));
+        starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta) + 18;
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xfff3c4,
+        size: 0.72,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      starPoints = new THREE.Points(starGeo, starMat);
+      scene.add(starPoints);
+
+      // Damp cobblestone lane deck with rain-puddle roughness map
       const streetTex = createCobblestoneStreetTexture();
       streetTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      disposableTextures.push(streetTex);
+      const cobbleRoughTex = createCobblestoneRoughnessTexture();
+      cobbleRoughTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      disposableTextures.push(streetTex, cobbleRoughTex);
       const lane = new THREE.Mesh(
         new THREE.PlaneGeometry(11.6, 72),
-        new THREE.MeshStandardMaterial({ map: streetTex, roughness: 0.78, metalness: 0.14 })
+        new THREE.MeshStandardMaterial({
+          map: streetTex,
+          roughnessMap: cobbleRoughTex,
+          roughness: 1.0,
+          metalness: 0.22,
+        })
       );
       lane.rotation.x = -Math.PI / 2;
       lane.position.set(0, 0.04, 34);
@@ -328,16 +432,35 @@ export function DigitalTwinScene({
       const archSignTex = createBannerTexture('SYMBIOGRID', 'ZERO-CARBON INDUSTRIAL EXCHANGE', '#7B141A', '#F8CA48');
       disposableTextures.push(archSignTex);
       const archSign = new THREE.Mesh(
-        new THREE.PlaneGeometry(9.6, 2.3),
+        new THREE.PlaneGeometry(8.2, 1.92),
         new THREE.MeshBasicMaterial({ map: archSignTex, side: THREE.DoubleSide })
       );
-      archSign.position.set(0, 8.9, 57.1);
+      archSign.position.set(0, 7.65, 57.35);
       scene.add(archSign);
 
       // Second mid-corridor gateway arch at z = 20
       const innerArch = buildGatewayArch();
       innerArch.position.set(0, 0, 20);
       scene.add(innerArch);
+
+      // Curved tungsten marquee bulbs outlining both gateway arches
+      const archBulbCount = 19;
+      const archBulbGeo = new THREE.SphereGeometry(0.16, 10, 8);
+      const archBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe49c });
+      const archBulbs = new THREE.InstancedMesh(archBulbGeo, archBulbMat, archBulbCount * 2);
+      let abIdx = 0;
+      [57.2, 21.2].forEach((az) => {
+        for (let i = 0; i < archBulbCount; i++) {
+          const ang = Math.PI * (0.06 + (i / (archBulbCount - 1)) * 0.88);
+          _dummy.position.set(Math.cos(ang) * 5.8, 3.6 + Math.sin(ang) * 3.85, az);
+          _dummy.scale.setScalar(1);
+          _dummy.rotation.set(0, 0, 0);
+          _dummy.updateMatrix();
+          archBulbs.setMatrixAt(abIdx++, _dummy.matrix);
+        }
+      });
+      archBulbs.computeBoundingSphere();
+      scene.add(archBulbs);
 
       // Multi-story Gully Building Facades lining both sides (z = 50 -> 14)
       const leftConfigs = [
@@ -347,7 +470,15 @@ export function DigitalTwinScene({
         { z: 18, w: 9.0, h: 9.2, wall: 0x312066, awning: 0x9e1f27, trim: 0xf6b6a5 },
       ];
       leftConfigs.forEach((cfg) => {
-        const b = buildGullyBuildingFacade(cfg.w, cfg.h, 5.2, cfg.wall, cfg.awning, cfg.trim);
+        const b = buildGullyBuildingFacade(
+          cfg.w,
+          cfg.h,
+          5.2,
+          cfg.wall,
+          cfg.awning,
+          cfg.trim,
+          disposableTextures
+        );
         b.position.set(-9.4, 0, cfg.z);
         scene.add(b);
       });
@@ -359,10 +490,36 @@ export function DigitalTwinScene({
         { z: 18, w: 9.0, h: 9.6, wall: 0x3b2278, awning: 0x0e7490, trim: 0xfce17a },
       ];
       rightConfigs.forEach((cfg) => {
-        const b = buildGullyBuildingFacade(cfg.w, cfg.h, 5.2, cfg.wall, cfg.awning, cfg.trim);
+        const b = buildGullyBuildingFacade(
+          cfg.w,
+          cfg.h,
+          5.2,
+          cfg.wall,
+          cfg.awning,
+          cfg.trim,
+          disposableTextures
+        );
         b.rotation.y = Math.PI;
         b.position.set(9.4, 0, cfg.z);
         scene.add(b);
+      });
+
+      // Overhead steel industrial pipe bridges tying both sides of the corridor together
+      [44, 34, 24].forEach((pz) => {
+        const bridge = buildPipeBridge(13.6, 7.45);
+        bridge.position.set(0, 0, pz);
+        scene.add(bridge);
+      });
+
+      // Curbside planter bollards with organic foliage
+      [52, 42, 32, 22].forEach((bz, idx) => {
+        const leaf = idx % 2 === 0 ? 0x226e4e : 0x2e8256;
+        const pLeft = buildPlanterBollard(leaf);
+        pLeft.position.set(-5.05, 0, bz);
+        scene.add(pLeft);
+        const pRight = buildPlanterBollard(leaf);
+        pRight.position.set(5.05, 0, bz);
+        scene.add(pRight);
       });
 
       // Overhead hanging street banners
@@ -379,7 +536,7 @@ export function DigitalTwinScene({
           new THREE.PlaneGeometry(11.4, 1.85),
           new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
         );
-        banner.position.set(0, 6.75, bd.z);
+        banner.position.set(0, 7.35, bd.z);
         scene.add(banner);
       });
 
@@ -389,11 +546,11 @@ export function DigitalTwinScene({
       const bulbColors = [0xf8ca48, 0xf6b6a5, 0xd2f27d, 0xcba7f5, 0xfff8e7];
       for (let z = 54; z >= 16; z -= 4.75) {
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(-6.4, 6.2, z),
-          new THREE.Vector3(-3.2, 5.15, z + 0.35),
-          new THREE.Vector3(0, 4.9, z),
-          new THREE.Vector3(3.2, 5.15, z - 0.35),
-          new THREE.Vector3(6.4, 6.2, z),
+          new THREE.Vector3(-6.4, 5.75, z),
+          new THREE.Vector3(-3.2, 4.9, z + 0.35),
+          new THREE.Vector3(0, 4.65, z),
+          new THREE.Vector3(3.2, 4.9, z - 0.35),
+          new THREE.Vector3(6.4, 5.75, z),
         ]);
         scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.035, 6, false), stringMat));
         for (let k = 1; k <= 7; k++) {
@@ -422,7 +579,7 @@ export function DigitalTwinScene({
         { side: -1, z: 36, kicker: 'Carbon Math', title: 'DECARBONISATION', metric: '0.675 kg/kWh', bg: '#D2F27D', ink: '#120B38' },
         { side: -1, z: 31.5, kicker: 'Exchange', title: 'CIRCULARITY HUB', metric: '83 Mtoe / yr', bg: '#F6B6A5', ink: '#120B38' },
         { side: -1, z: 27, kicker: 'Forecasting', title: 'AI OPTIMIZER', metric: '13 mo Payback', bg: '#CBA7F5', ink: '#120B38' },
-        { side: 1, z: 36, kicker: 'Read-Only', title: 'OT SECURITY', metric: 'AES-256-GCM', bg: '#FCE17A', ink: '#120B38' },
+        { side: 1, z: 36, kicker: 'Read-Only', title: 'MODBUS RTU', metric: 'Zero Write-Back', bg: '#FCE17A', ink: '#120B38' },
         { side: 1, z: 31.5, kicker: 'Edge Kit', title: 'ESP32-S3 NODE', metric: '₹29,000 / Unit', bg: '#D2F27D', ink: '#120B38' },
         { side: 1, z: 27, kicker: 'Verified', title: 'CARBON LEDGER', metric: 'SHA-256 Chain', bg: '#F6B6A5', ink: '#120B38' },
       ];
@@ -430,10 +587,10 @@ export function DigitalTwinScene({
         const pTex = createPosterTexture(p.kicker, p.title, p.metric, p.bg, p.ink);
         disposableTextures.push(pTex);
         const mesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.6, 3.45),
+          new THREE.PlaneGeometry(2.45, 2.95),
           new THREE.MeshBasicMaterial({ map: pTex })
         );
-        mesh.position.set(p.side * 6.55, 2.35, p.z);
+        mesh.position.set(p.side * 6.42, 1.98, p.z);
         mesh.rotation.y = p.side < 0 ? Math.PI / 2 : -Math.PI / 2;
         scene.add(mesh);
       });
@@ -446,10 +603,22 @@ export function DigitalTwinScene({
       pourStationStream = station.pourStream;
       pourStationFill = station.liquidFill;
 
+      // Warm golden furnace glow spilling across the curb & wet cobblestones
+      pourGlowLight = new THREE.PointLight(0xff9f38, 18, 15, 1.7);
+      pourGlowLight.position.set(3.4, 1.9, 14.5);
+      scene.add(pourGlowLight);
+
+      // Rising warm amber steam drifting up from the molten-heat station
+      spawnSteamStack(4.1, 2.25, 14.5, isSoftwareGl ? 5 : 9, 0xffe4b8, 4.6, 1.9, 0.28);
+
       // Iconic green-and-yellow Indian electric auto / industrial AGV shuttle cruising down lane
       agvAuto = buildElectricAgvAuto();
       agvAuto.position.set(-1.7, 0, 44);
       scene.add(agvAuto);
+
+      autoHeadLight = new THREE.PointLight(0xfff1c2, 14, 14, 1.6);
+      autoHeadLight.position.set(-1.7, 1.1, 41.2);
+      scene.add(autoHeadLight);
 
       // Articulated walking engineer characters strolling along the street
       const engConfigs = [
@@ -544,6 +713,7 @@ export function DigitalTwinScene({
         emberCtx.fillRect(0, 0, 64, 64);
       }
       const emberTex = new THREE.CanvasTexture(emberCanvas);
+      disposableTextures.push(emberTex);
       const emberMat = new THREE.PointsMaterial({
         map: emberTex,
         color: 0xffe49e,
@@ -847,6 +1017,7 @@ export function DigitalTwinScene({
 
     const applyLightingPreset = (preset: LightingPreset) => {
       if (preset === 'daylight') {
+        skyDome.visible = false;
         scene.background = new THREE.Color(0xe4e0f5);
         (scene.fog as THREE.FogExp2).color.setHex(0xe4e0f5);
         (scene.fog as THREE.FogExp2).density = 0.011;
@@ -857,6 +1028,7 @@ export function DigitalTwinScene({
         hemiLight.intensity = 1.05;
         corePoint.intensity = 10;
       } else if (preset === 'thermal') {
+        skyDome.visible = false;
         scene.background = new THREE.Color(0x28080c);
         (scene.fog as THREE.FogExp2).color.setHex(0x28080c);
         (scene.fog as THREE.FogExp2).density = 0.022;
@@ -867,9 +1039,10 @@ export function DigitalTwinScene({
         hemiLight.intensity = 0.65;
         corePoint.intensity = 30;
       } else {
-        scene.background = new THREE.Color(0x1a104f);
-        (scene.fog as THREE.FogExp2).color.setHex(0x1a104f);
-        (scene.fog as THREE.FogExp2).density = modeRef.current === 'intro' ? 0.015 : 0.017;
+        skyDome.visible = true;
+        scene.background = new THREE.Color(0x160d44);
+        (scene.fog as THREE.FogExp2).color.setHex(0x1d114e);
+        (scene.fog as THREE.FogExp2).density = modeRef.current === 'intro' ? 0.0115 : 0.0155;
         keyLight.color.setHex(0xffe194);
         keyLight.intensity = 2.2;
         hemiLight.color.setHex(0xcba7f5);
@@ -896,8 +1069,26 @@ export function DigitalTwinScene({
       ringOuter.rotation.z = elapsed * 0.45;
       ringInner.rotation.y = -elapsed * 0.65;
 
+      // Animate rising steam plumes across cooling towers & molten-heat station
+      for (let i = 0; i < steamParticles.length; i++) {
+        const sp = steamParticles[i];
+        const age = (elapsed * sp.speed + sp.phase) % 1;
+        sp.sprite.position.set(
+          sp.originX + Math.sin(elapsed * 0.6 + sp.phase * 6) * sp.driftX * age + age * 0.9,
+          sp.originY + age * sp.riseHeight,
+          sp.originZ + Math.cos(elapsed * 0.5 + sp.phase * 5) * 0.35 * age
+        );
+        const s = sp.baseScale * (0.48 + age * 1.15);
+        sp.sprite.scale.set(s, s, 1);
+        (sp.sprite.material as THREE.SpriteMaterial).opacity = Math.sin(age * Math.PI) * 0.32;
+      }
+
       // Animate deep Mood Indigo street actors (walking engineers, auto/AGV shuttle, pouring station)
       if (modeRef.current === 'intro') {
+        if (starPoints) {
+          (starPoints.material as THREE.PointsMaterial).opacity = 0.72 + Math.sin(elapsed * 1.1) * 0.14;
+        }
+
         for (let i = 0; i < walkingRigs.length; i++) {
           const rig = walkingRigs[i];
           const swing = Math.sin(elapsed * 5.2 + rig.phase) * 0.36;
@@ -914,6 +1105,9 @@ export function DigitalTwinScene({
           const laneZ = 52 - ((elapsed * 4.2) % 34);
           agvAuto.position.z = laneZ;
           agvAuto.position.y = Math.abs(Math.sin(elapsed * 14)) * 0.03;
+          if (autoHeadLight) {
+            autoHeadLight.position.set(agvAuto.position.x, 1.15, laneZ - 2.6);
+          }
         }
 
         if (pourStationStream && pourStationFill) {
@@ -921,6 +1115,10 @@ export function DigitalTwinScene({
           pourStationStream.scale.z = 0.88 + Math.cos(elapsed * 12) * 0.22;
           const fillLvl = 0.55 + ((elapsed * 0.22) % 0.65);
           pourStationFill.scale.y = fillLvl;
+        }
+
+        if (pourGlowLight) {
+          pourGlowLight.intensity = 16 + Math.sin(elapsed * 6.5) * 3.0;
         }
 
         // Gentle floating ember drift + warm lamp flicker
@@ -1378,7 +1576,7 @@ export function DigitalTwinScene({
             <span>·</span>
             <span>India WHR Potential: 83 Mtoe/yr</span>
             <span>·</span>
-            <span>Zero-Preview WhatsApp/SMS OTP</span>
+            <span>Verified Carbon Ledger</span>
           </div>
         </div>
       )}

@@ -149,12 +149,14 @@ export function buildCleanChatLinks(digitsOnly: string, e164: string): {
 }
 
 export function formatOtpMessage(otp: string): string {
-  return `SymbioGrid Login OTP: ${otp}\nValid for 5 minutes. Do NOT share this code with anyone.\nRef: SymbioGrid Zero-Preview Auth`;
+  return `SymbioGrid verification code: ${otp}. Valid for 5 minutes. Do not share this code with anyone.`;
 }
 
 /**
  * Used strictly on the server inside the one-shot 302 app handoff endpoint
  * (never returned in JSON or placed inside browser href attributes).
+ * Uses the native `whatsapp://` app scheme so mobile browsers open the app
+ * directly instead of rendering the api.whatsapp.com web interstitial preview.
  */
 export function buildNativeLaunchUrl(
   channel: 'whatsapp' | 'sms',
@@ -166,7 +168,7 @@ export function buildNativeLaunchUrl(
   const safeE164 = e164.replace(/[^\d+]/g, '');
   const encoded = encodeURIComponent(formatOtpMessage(otp));
   return channel === 'whatsapp'
-    ? `https://wa.me/${safeDigits}?text=${encoded}`
+    ? `whatsapp://send?phone=${safeDigits}&text=${encoded}`
     : `sms:${safeE164}?body=${encoded}`;
 }
 

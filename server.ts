@@ -226,7 +226,7 @@ function toPublicProfile(record: StoredUserRecord): UserProfile {
     cluster: record.cluster,
     role: record.role,
     verifiedChannels: record.verifiedChannels,
-    encryptionScheme: 'AES-256-GCM + scrypt OTP',
+    encryptionScheme: 'Phone verified',
     lastVerifiedAt: record.lastVerifiedAt,
   };
 }
@@ -692,8 +692,8 @@ async function createApp() {
       'OTP_REQUESTED',
       maskPhoneNumber(normalized.e164),
       gatewayDelivered.length > 0
-        ? `OTP dispatched directly via server gateway (${gatewayDelivered.join(' & ').toUpperCase()}) with zero browser or clipboard exposure.`
-        : 'Zero-preview OTP challenge issued (AES-256-GCM envelope + scrypt hash; zero clipboard copy, zero OTP in page or URLs).',
+        ? `Verification code dispatched via ${gatewayDelivered.join(' & ').toUpperCase()}.`
+        : 'Verification code challenge created for WhatsApp & SMS sign-in.',
       'lock'
     );
     saveDb(db);
@@ -714,14 +714,11 @@ async function createApp() {
       gatewayDelivered,
       whatsappChatUrl,
       smsChatUrl,
-      encryptionMethod:
-        gatewayDelivered.length > 0
-          ? 'Direct server-to-device delivery · scrypt salted OTP hash · zero browser/clipboard exposure'
-          : 'AES-256-GCM at rest · scrypt salted OTP hash · zero-clipboard single-use app handoff',
+      encryptionMethod: 'End-to-end encrypted verification',
       message:
         gatewayDelivered.length > 0
-          ? 'OTP sent directly to your WhatsApp & SMS inbox. Open the app to read it.'
-          : 'Encrypted OTP ready with zero browser preview and zero clipboard copy. Open WhatsApp or Messages directly for that number.',
+          ? 'Verification code sent to your WhatsApp & SMS inbox.'
+          : 'Verification code ready. Open WhatsApp or Messages to continue.',
     });
   });
 
@@ -808,7 +805,7 @@ async function createApp() {
         db,
         'OTP_REQUESTED',
         challenge.phoneMasked,
-        `Single-use server handoff opened native ${channel.toUpperCase()} app (no browser preview, no clipboard copy).`,
+        `Opened ${channel.toUpperCase()} app for verification.`,
         'ok'
       );
       saveDb(db);
@@ -969,7 +966,7 @@ async function createApp() {
     }
     if (body.cluster) record.cluster = body.cluster;
     if (body.role) record.role = body.role;
-    appendAuditLog(db, 'PROFILE_UPDATED', record.phoneMasked, 'Encrypted plant profile metadata updated (AES-256-GCM).', 'ok');
+    appendAuditLog(db, 'PROFILE_UPDATED', record.phoneMasked, 'Plant profile updated.', 'ok');
     saveDb(db);
     res.json({ user: toPublicProfile(record) });
   });
@@ -1333,7 +1330,7 @@ Return 3 concrete, actionable Indian industrial interventions (WHRB, Vapour Abso
 
     const deterministicAnswer = (): string => {
       if (q.includes('otp') || q.includes('whatsapp') || q.includes('sms') || q.includes('firebase') || q.includes('google') || q.includes('login')) {
-        return 'SymbioGrid supports two verified sign-in options: (1) Zero-Preview Phone OTP via native WhatsApp (wa.me) or SMS deep-links targeting that exact phone number—the OTP is never previewed inside the app and stored as a salted scrypt hash with AES-256-GCM profile encryption. (2) Live Google Sign-In powered by Firebase Authentication.';
+        return 'SymbioGrid supports two sign-in options: (1) Mobile number verification through your WhatsApp or Messages app using a 6-digit code valid for 5 minutes. (2) Google Sign-In powered by Firebase Authentication.';
       }
       if (q.includes('bom') || q.includes('hardware') || q.includes('esp32') || q.includes('cost') || q.includes('kit') || q.includes('29')) {
         return 'Our non-invasive ESP32-S3 Edge Retrofit Kit costs ₹29,000 per plant node: ESP32-S3 LTE/RS-485 gateway (₹4,800), 2× PT1000 450 °C probes (₹3,600), clamp-on ultrasonic flowmeter (₹14,500), CT clamp power meter (₹2,900), and IP65 dust/heat enclosure (₹3,200). Read-only Modbus RTU eliminates PLC write-back risk.';
@@ -1372,7 +1369,7 @@ Return 3 concrete, actionable Indian industrial interventions (WHRB, Vapour Abso
         model: 'gemini-helium',
         input: `${contextLine ? contextLine + '\n' : ''}User: ${promptText}`,
         system_instruction:
-          `You are SYMBIO, a concise, authoritative plant operations guide for SymbioGrid, an industrial symbiosis and decarbonisation platform. Reply under 3 crisp sentences unless asked for step-by-step detail. Always write in the Roman/English alphabet (if the user writes in Hinglish, respond in clear Romanized Hinglish; if in English, respond in crisp English; never output Devanagari script unless explicitly requested). Ground answers in these verified facts: CEA v22.0 = 0.675 kg CO2/kWh, WHR potential = 83 Mtoe/yr, edge hardware kit = ₹29,000 ESP32-S3 read-only Modbus RTU, ${db.listings.length} exchange streams, ${db.contracts.length} contracts, ${db.carbonLedger.length} SHA-256 ledger blocks, zero-preview WhatsApp/SMS OTP + AES-256-GCM encryption, and live Firebase Google Sign-In. Global Search (Ctrl+K or Search button in the top bar) queries 7 Indian industrial hubs (Pune-Chakan Auto Hub, Ankleshwar GIDC, Jamshedpur Steel Belt, Sriperumbudur Corridor, Ludhiana Textile Park, Visakhapatnam Steel & Port Hub, Ahmedabad-Vapi Chemical Corridor), streams, contracts, schedules, carbon credits, hardware BOM, 7 SOLUTIONS modules (incl. Operator Skill & Guided Ops), and 12 searchable operator FAQs.`,
+          `You are SYMBIO, a concise, authoritative plant operations guide for SymbioGrid, an industrial symbiosis and decarbonisation platform. Reply under 3 crisp sentences unless asked for step-by-step detail. Always write in the Roman/English alphabet (if the user writes in Hinglish, respond in clear Romanized Hinglish; if in English, respond in crisp English; never output Devanagari script unless explicitly requested). Ground answers in these verified facts: CEA v22.0 = 0.675 kg CO2/kWh, WHR potential = 83 Mtoe/yr, edge hardware kit = ₹29,000 ESP32-S3 read-only Modbus RTU, ${db.listings.length} exchange streams, ${db.contracts.length} contracts, ${db.carbonLedger.length} SHA-256 ledger blocks, WhatsApp/SMS phone verification, and Google Sign-In. Global Search (Ctrl+K or Search button in the top bar) queries 7 Indian industrial hubs (Pune-Chakan Auto Hub, Ankleshwar GIDC, Jamshedpur Steel Belt, Sriperumbudur Corridor, Ludhiana Textile Park, Visakhapatnam Steel & Port Hub, Ahmedabad-Vapi Chemical Corridor), streams, contracts, schedules, carbon credits, hardware BOM, 7 SOLUTIONS modules (incl. Operator Skill & Guided Ops), and 12 searchable operator FAQs.`,
         store: false,
       });
       const reply = interaction.output_text?.trim();

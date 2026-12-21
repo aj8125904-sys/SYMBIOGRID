@@ -263,6 +263,46 @@
   ],
   "auditLogs": [
     {
+      "id": "aud-5e692cfe",
+      "eventType": "OTP_REQUESTED",
+      "actor": "+91 •••••• 1230",
+      "detail": "Verification code challenge created for WhatsApp & SMS sign-in.",
+      "severity": "lock",
+      "timestamp": "2026-12-21T14:46:19.307Z"
+    },
+    {
+      "id": "aud-8c1a92d8",
+      "eventType": "OTP_FAILED",
+      "actor": "+91 •••••• 1230",
+      "detail": "Rejected invalid OTP attempt (1/5) via WHATSAPP.",
+      "severity": "warn",
+      "timestamp": "2026-12-21T14:03:56.897Z"
+    },
+    {
+      "id": "aud-4fd0ee33",
+      "eventType": "OTP_REQUESTED",
+      "actor": "+91 •••••• 1230",
+      "detail": "Opened SMS app for verification.",
+      "severity": "ok",
+      "timestamp": "2026-12-21T14:03:56.787Z"
+    },
+    {
+      "id": "aud-5295dbb6",
+      "eventType": "OTP_REQUESTED",
+      "actor": "+91 •••••• 1230",
+      "detail": "Opened WHATSAPP app for verification.",
+      "severity": "ok",
+      "timestamp": "2026-12-21T14:03:56.740Z"
+    },
+    {
+      "id": "aud-43d2b0c4",
+      "eventType": "OTP_REQUESTED",
+      "actor": "+91 •••••• 1230",
+      "detail": "Verification code challenge created for WhatsApp & SMS sign-in.",
+      "severity": "lock",
+      "timestamp": "2026-12-21T14:03:56.729Z"
+    },
+    {
       "id": "aud-init-01",
       "eventType": "MODBUS_CHECK",
       "actor": "OT Edge Guard",

@@ -51,9 +51,9 @@ export const UI_COPY: Record<LanguageCode, UiCopy> = {
     liveMatchesSubtitle:
       'Auto-scored thermal and circularity opportunities ranked by distance, temperature, and payback.',
     seeAllStreams: 'See all streams',
-    authTitle: 'Unified WhatsApp, SMS & Google Login',
+    authTitle: 'WhatsApp, SMS & Google Sign-In',
     authSubtitle:
-      'One-time passcodes never appear inside the app. Open your WhatsApp or Messages chat directly to verify against a salted scrypt hash, or sign in with Google — every access event is recorded in your audit log.',
+      'Sign in securely with your mobile number via WhatsApp or SMS, or continue with Google — with full account activity logs for your plant team.',
     hardwareTitle: 'Non-Invasive ESP32-S3 Edge Kit',
     hardwareSubtitle:
       'Deploy read-only Modbus RTU monitoring in hours with zero PLC downtime — clamp-on ultrasonic flowmeters, PT1000 exhaust probes, CT power clamps, and IP65 field enclosures for ₹29,000 per plant node.',
@@ -81,9 +81,9 @@ export const UI_COPY: Record<LanguageCode, UiCopy> = {
     liveMatchesSubtitle:
       'Distance, temperature aur payback ke hisaab se auto-scored circularity matches.',
     seeAllStreams: 'Saari streams dekho',
-    authTitle: 'Unified WhatsApp, SMS & Google Login',
+    authTitle: 'WhatsApp, SMS & Google Sign-In',
     authSubtitle:
-      'OTP kabhi app mein show nahi hota. Seedha apne phone ke WhatsApp ya SMS app mein chat kholkar verify karein ya Google Sign-In use karein — AES-256-GCM encryption aur live audit log ke saath.',
+      'Apne mobile number se WhatsApp ya SMS code dwara sign in karein, ya seedha Google account se jud jayein.',
     hardwareTitle: 'Non-Invasive ESP32-S3 Edge Kit',
     hardwareSubtitle:
       'Zero PLC downtime ke saath read-only Modbus RTU monitoring lagayein — ultrasonic flowmeter, PT1000 probes, CT power clamp aur IP65 enclosure sirf ₹29,000 per node.',
@@ -111,9 +111,9 @@ export const UI_COPY: Record<LanguageCode, UiCopy> = {
     liveMatchesSubtitle:
       'दूरी, तापमान और पेबैक के आधार पर ऑटो-स्कोर किए गए औद्योगिक अवसर।',
     seeAllStreams: 'सभी स्ट्रीम देखें',
-    authTitle: 'एन्क्रिप्टेड WhatsApp, SMS और Google लॉगिन',
+    authTitle: 'WhatsApp, SMS और Google लॉगिन',
     authSubtitle:
-      'OTP कभी भी ऐप के भीतर नहीं दिखाया जाता। सीधे WhatsApp, SMS या Google से सुरक्षित सत्यापन करें — AES-256-GCM एन्क्रिप्शन और लाइव ऑडिट लॉग सहित।',
+      'अपने मोबाइल नंबर पर WhatsApp या SMS वेरिफिकेशन कोड मंगाएं, या सीधे Google अकाउंट से साइन इन करें।',
     hardwareTitle: 'नॉन-इनवेसिव ESP32-S3 एज किट',
     hardwareSubtitle:
       'बिना PLC डाउनटाइम के रीड-ओनली Modbus RTU मॉनिटरिंग — अल्ट्रासोनिक फ्लोमीटर, PT1000 प्रोब, CT क्लैम्प और IP65 एन्क्लोज़र ₹29,000 प्रति नोड।',

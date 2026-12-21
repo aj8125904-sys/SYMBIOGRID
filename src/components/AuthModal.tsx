@@ -9,7 +9,6 @@ import {
   MessageCircle,
   MessageSquare,
   RefreshCw,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
@@ -153,12 +152,12 @@ export function AuthModal({
       setOtpInput('');
       onNotify?.(
         data.deliveryMode === 'gateway'
-          ? 'OTP sent directly to your WhatsApp & SMS apps.'
-          : 'Zero-preview OTP ready — no clipboard copy used.',
+          ? 'Verification code sent to your phone.'
+          : 'Verification code ready. Open WhatsApp or Messages.',
         'info'
       );
     } catch {
-      setError('Network error reaching encrypted authentication server.');
+      setError('Network error. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -175,7 +174,7 @@ export function AuthModal({
       setLaunchedChannels((prev) => (prev.includes(channel) ? prev : [...prev, channel]));
     }
     onNotify?.(
-      `Opening ${channel === 'whatsapp' ? 'WhatsApp' : 'Messages (SMS)'} app directly (no clipboard copy).`,
+      `Opening ${channel === 'whatsapp' ? 'WhatsApp' : 'Messages'}...`,
       'info'
     );
   };
@@ -296,7 +295,7 @@ export function AuthModal({
               {user ? 'ACCOUNT & SECURITY' : 'SIGN IN / REGISTER'}
             </h2>
             <p className="text-xs text-[#FDE9B6] mt-0.5">
-              Zero-Preview WhatsApp &amp; SMS OTP · Google Sign-In (Firebase)
+              WhatsApp, SMS &amp; Google Sign-In
             </p>
           </div>
           <button
@@ -543,23 +542,20 @@ export function AuthModal({
                         d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
                       />
                     </svg>
-                    {googleLoading ? 'Opening Google Sign-In...' : 'Continue with Google (Firebase)'}
+                    {googleLoading ? 'Opening Google Sign-In...' : 'Continue with Google'}
                   </button>
 
                   <div className="flex items-center gap-3 text-[11px] font-bold text-[#FDE9B6]/60 uppercase tracking-widest">
                     <span className="h-px flex-1 bg-[#F8CA48]/25" />
-                    OR PHONE OTP (ZERO PREVIEW)
+                    OR SIGN IN WITH PHONE
                     <span className="h-px flex-1 bg-[#F8CA48]/25" />
                   </div>
 
-                  {/* Method 2: Zero-Preview Unified WhatsApp + SMS OTP */}
+                  {/* Unified WhatsApp + SMS Verification */}
                   <form onSubmit={handleRequestOtp} className="space-y-4">
-                    <div className="rounded-xl bg-[#120B38] border border-[#D2F27D]/40 p-3.5 flex items-start gap-3">
-                      <ShieldCheck className="w-5 h-5 text-[#D2F27D] shrink-0 mt-0.5" />
-                      <p className="text-xs text-[#FDE9B6] leading-relaxed">
-                        Your 6-digit OTP is <strong className="text-[#FFF8E7]">never shown inside the app</strong>. Submit to open your native WhatsApp or Messages app directly to that number&apos;s chat, send the OTP, and verify below.
-                      </p>
-                    </div>
+                    <p className="text-xs text-[#FDE9B6]/90 leading-relaxed">
+                      Enter your mobile number to verify your account with a 6-digit code in WhatsApp or Messages.
+                    </p>
 
                     <div>
                       <label className="block text-xs font-bold text-[#FDE9B6] mb-1.5" htmlFor="auth-phone-input">
@@ -651,42 +647,44 @@ export function AuthModal({
                       disabled={loading}
                       className="w-full py-3 text-sm font-extrabold rounded-full bg-[#F8CA48] text-[#120B38] hover:bg-[#FFD966] disabled:opacity-50 mood-ticket-shadow"
                     >
-                      {loading ? 'Generating encrypted challenge...' : 'Send Encrypted OTP (WhatsApp & SMS)'}
+                      {loading ? 'Sending code...' : 'Continue with WhatsApp / SMS'}
                     </button>
                   </form>
                 </div>
               ) : (
                 challenge && (
                   <div className="space-y-5">
-                    <div className="rounded-xl bg-[#120B38] border-2 border-[#D2F27D]/50 p-4 space-y-2">
-                      <div className="flex items-center gap-2 text-sm font-extrabold text-[#D2F27D]">
-                        <Lock className="w-4 h-4" />
-                        Zero Preview · Zero Clipboard Copy
+                    <div className="rounded-xl bg-[#120B38] border border-[#F8CA48]/35 p-4 space-y-1.5">
+                      <div className="flex items-center gap-2 text-sm font-bold text-[#FFF8E7]">
+                        <Lock className="w-4 h-4 text-[#F8CA48]" />
+                        Verify your number
                       </div>
-                      <p className="text-xs text-[#FDE9B6] leading-relaxed">
+                      <p className="text-xs text-[#FDE9B6]/90 leading-relaxed">
                         {challenge.deliveryMode === 'gateway' ? (
                           <>
-                            OTP delivered directly from our server to <span className="font-mono text-[#FFF8E7]">{challenge.maskedPhone}</span>. Nothing is shown in the browser or copied to your clipboard.
+                            We sent a 6-digit code to <span className="font-mono text-[#FFF8E7]">{challenge.maskedPhone}</span>. Enter it below to sign in.
                           </>
                         ) : (
                           <>
-                            Encrypted challenge issued for <span className="font-mono text-[#FFF8E7]">{challenge.maskedPhone}</span>. Nothing is previewed in the browser or copied to your clipboard — each button performs a single-use handoff directly into your native WhatsApp or Messages app for that number.
+                            Open WhatsApp or Messages below for <span className="font-mono text-[#FFF8E7]">{challenge.maskedPhone}</span>, then enter your 6-digit verification code.
                           </>
                         )}
                       </p>
-                      <div className="text-[11px] font-mono text-[#CBA7F5] pt-1">
-                        {challenge.encryptionMethod}
-                      </div>
                     </div>
 
-                    {/* Hidden target frame so SMS protocol handoff keeps this verification dialog open */}
-                    <iframe name="symbio-sms-launch-frame" title="Messages app handoff" className="hidden" />
+                    {/* Hidden target frames keep this dialog open when launching native app schemes */}
+                    <iframe name="symbio-wa-launch-frame" title="WhatsApp app launch" className="hidden" />
+                    <iframe name="symbio-sms-launch-frame" title="Messages app launch" className="hidden" />
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <form
                         method="POST"
                         action="/api/auth/launch"
-                        target="_blank"
+                        target={
+                          typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+                            ? '_self'
+                            : 'symbio-wa-launch-frame'
+                        }
                         onSubmit={() => markChannelLaunched('whatsapp')}
                       >
                         <input type="hidden" name="challengeId" value={challenge.challengeId} />
@@ -706,7 +704,7 @@ export function AuthModal({
                         >
                           <MessageCircle className="w-4 h-4 shrink-0" />
                           <span>
-                            {launchedChannels.includes('whatsapp') ? 'WhatsApp Launched' : 'Open WhatsApp App'}
+                            {launchedChannels.includes('whatsapp') ? 'WhatsApp Opened' : 'Open WhatsApp'}
                           </span>
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                         </button>
@@ -715,7 +713,11 @@ export function AuthModal({
                       <form
                         method="POST"
                         action="/api/auth/launch"
-                        target="symbio-sms-launch-frame"
+                        target={
+                          typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+                            ? '_self'
+                            : 'symbio-sms-launch-frame'
+                        }
                         onSubmit={() => markChannelLaunched('sms')}
                       >
                         <input type="hidden" name="challengeId" value={challenge.challengeId} />
@@ -735,22 +737,22 @@ export function AuthModal({
                         >
                           <MessageSquare className="w-4 h-4 shrink-0" />
                           <span>
-                            {launchedChannels.includes('sms') ? 'Messages Launched' : 'Open Messages (SMS)'}
+                            {launchedChannels.includes('sms') ? 'Messages Opened' : 'Open Messages'}
                           </span>
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                         </button>
                       </form>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-[#FDE9B6]/80">
-                      <span>Single-use encrypted handoff · Never saved to clipboard.</span>
+                    <div className="flex items-center justify-between text-[11px] text-[#FDE9B6]/75">
+                      <span>Didn&apos;t receive a code?</span>
                       <button
                         type="button"
                         disabled={loading || resendLeftSec > 0}
                         onClick={() => void requestNewChallenge()}
                         className="font-extrabold text-[#F8CA48] hover:underline disabled:opacity-50 disabled:no-underline"
                       >
-                        {resendLeftSec > 0 ? `Resend in ${resendLeftSec}s` : 'Resend OTP'}
+                        {resendLeftSec > 0 ? `Resend in ${resendLeftSec}s` : 'Resend code'}
                       </button>
                     </div>
 
@@ -793,7 +795,7 @@ export function AuthModal({
                           disabled={loading || otpInput.length !== 6}
                           className="flex-1 py-2.5 text-sm font-extrabold rounded-full bg-[#F8CA48] text-[#120B38] hover:bg-[#FFD966] disabled:opacity-50"
                         >
-                          {loading ? 'Verifying hash...' : 'Verify & Sign In'}
+                          {loading ? 'Verifying...' : 'Verify & Sign In'}
                         </button>
                       </div>
                     </form>

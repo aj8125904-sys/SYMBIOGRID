@@ -214,7 +214,7 @@ export function LedgerTelemetryView({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b-2 border-[#F8CA48]/30">
         <div>
           <div className="text-xs font-extrabold tracking-widest text-[#CBA7F5] mb-1">
-            OT SECURITY · LEDGER &amp; TELEMETRY
+            CARBON ACCOUNTING · AUDIT &amp; TELEMETRY
           </div>
           <h2 className="font-poster text-4xl sm:text-5xl text-[#F8CA48] leading-none">
             CARBON LEDGER &amp; ESP32 TELEMETRY

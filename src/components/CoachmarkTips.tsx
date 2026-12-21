@@ -14,8 +14,8 @@ const TIPS = [
   },
   {
     step: 'TIP 2 / 3',
-    title: 'Encrypted OTP & Google Sign-In',
-    body: 'Click REGISTER at top-right to authenticate via native WhatsApp/SMS OTP (never previewed in-app, stored with scrypt + AES-256-GCM) or instant Google Sign-In via Firebase.',
+    title: 'Plant Account & Sign-In',
+    body: 'Click REGISTER at top-right to sign in with your mobile number via WhatsApp or SMS, or continue with Google to save matches and review account activity.',
   },
   {
     step: 'TIP 3 / 3',

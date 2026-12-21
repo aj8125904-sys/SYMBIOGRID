@@ -327,7 +327,7 @@ export const COMPLIANCE_STANDARDS: ComplianceStandardSpec[] = [
     authority: 'Industrial Automation & Control Systems Cybersecurity',
     verifiedMetric: 'Zero PLC write-back · TLS 1.3 · AES-256-GCM',
     summary: 'Defense-in-depth framework protecting brownfield factory PLCs, SCADA buses, and boilers from unauthorized remote commands or cyber tampering.',
-    symbioAutomation: 'Hardware optical isolation + Modbus Function 03/04 read-only polling + zero-preview OTP + immutable Security Audit Log.',
+    symbioAutomation: 'Hardware optical isolation + Modbus Function 03/04 read-only polling + verified phone/Google sign-in + immutable Security Audit Log.',
     formulaNote: 'Control Path = Unidirectional (Plant → Cloud ONLY; zero write registers exposed)',
   },
 ];

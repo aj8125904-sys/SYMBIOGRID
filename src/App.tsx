@@ -596,7 +596,7 @@ export default function App() {
                         <div>
                           <div className="flex items-center gap-2 text-xs font-extrabold tracking-widest text-[#D2F27D]">
                             <ShieldCheck className="w-4 h-4" />
-                            ZERO-PREVIEW OTP &amp; GOOGLE SIGN-IN
+                            WHATSAPP, SMS &amp; GOOGLE SIGN-IN
                           </div>
                           <h3 className="mt-2 font-poster text-3xl text-[#FFF8E7]">{t.authTitle}</h3>
                           <p className="mt-2 text-sm text-[#FDE9B6] leading-relaxed">{t.authSubtitle}</p>

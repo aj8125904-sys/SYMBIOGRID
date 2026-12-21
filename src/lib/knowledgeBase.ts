@@ -168,7 +168,7 @@ export const SOLUTIONS_MODULES: SolutionModule[] = [
     engineering:
       'Optical RS-485 isolation, zero write-back command paths, TLS 1.3 transport, AES-256-GCM at-rest profiles, and immutable access audit trails.',
     platformTool:
-      'Protected by our read-only ESP32-S3 Modbus gateway, zero-preview WhatsApp/SMS OTP, Firebase Google Sign-In, and real-time Security Audit Log.',
+      'Protected by our read-only ESP32-S3 Modbus gateway, WhatsApp/SMS phone verification, Google Sign-In, and real-time Security Audit Log.',
     accentBg: 'bg-[#F8CA48]',
     targetTab: 'ledger',
   },
@@ -270,9 +270,9 @@ export const COMPREHENSIVE_FAQS: OperatorFaq[] = [
   {
     id: 'faq-otp-preview',
     category: 'Auth & Privacy',
-    q: 'Why is the OTP never shown inside the browser?',
-    a: 'To prevent screen-capture and shoulder-surfing exposure, OTP codes are never rendered in the UI or returned in API JSON. Submitting a phone number generates native WhatsApp (wa.me) and SMS links targeting that exact number’s chat, and stores only a salted scrypt hash in memory/database.',
-    tags: ['otp', 'whatsapp', 'sms', 'login', 'scrypt', 'security'],
+    q: 'How does WhatsApp and SMS sign-in work?',
+    a: 'Enter your mobile number to verify directly inside your WhatsApp or Messages app using a short-lived 6-digit code, keeping verification codes off shared screens and browser history.',
+    tags: ['otp', 'whatsapp', 'sms', 'login', 'security'],
   },
   {
     id: 'faq-google-auth-dpdp',
